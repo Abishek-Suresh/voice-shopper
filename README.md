@@ -1,44 +1,42 @@
 # Voice shopper
 
-A voice-first supermarket helper for the Scaler × Wispr Flow “India Runs on Voice” hackathon. The customer speaks a grocery list in Tamil or Hindi. The app answers in that language, then repeats the same line in English, and shows the place, the stock, and the bill.
+## About
 
-Staff still weigh loose items and take payment. The catalog is the source of truth for names, places, prices, and stock. The app does not invent an aisle or a price.
+Voice shopper is a voice-first helper for a large supermarket. A customer speaks a grocery list in Tamil or Hindi, and the app answers in that language, then repeats the same line in English.
 
-## What the customer hears
+It is built for shoppers who will not type, including a Tamil or Hindi speaker in a store where the staff may not share their language. Staff still weigh loose items and take payment. The app tells the customer where to go before they walk the aisle, and it keeps a bill they can check at the counter.
 
-1. The place, when the item is in stock.
-2. How much they need.
-3. Whether to add it to the bill. It is added only after a yes.
+The catalog is the source of truth for names, places, prices, and stock. The app does not invent an aisle or a price. It starts and runs with no API key.
 
-A yes can be Tamil, Hindi, or English, including slang. “Billil serkavum” and “billil serthudunga” are the same yes. A no, such as venda or nahi, leaves the item off the bill.
+## Core functionality
 
-If stock is zero, the app says the item is finished. It does not give the aisle, ask for a quantity, or add it to the bill. Papaya is the demo row with no stock.
+- **Listening.** Speech recognition starts when the page opens and resumes after every reply. There is no talk button.
+- **Language.** The customer can speak Tamil or Hindi, including a mix with English. Replies are spoken and shown in that language, with English underneath.
+- **Place.** For an item that is in stock, the app says the section, aisle, side, and position from the catalog.
+- **Stock.** If the item is finished, the app says so. It does not give a place, ask for a quantity, or add it to the bill.
+- **Quantity.** After a place is given, the app asks how much the customer needs.
+- **Bill.** The app then asks whether to add the item. It adds the line only after a yes. A no leaves it off. The running total stays on screen.
+- **Variants.** Milk and tomato ask which kind the customer wants before giving a place.
+- **Several items.** A spoken list is handled one item at a time.
+- **Optional understanding.** With an `XAI_API_KEY` in `.env`, Grok turns a messy transcript into an item, a quantity, or yes or no. Place, price, and stock still come from the catalog. Without the key, the catalog matcher is used and the page says the key is not set.
 
 ## Run it
-
-The app listens on port 3000 with no API key.
 
 ```bash
 node server.js
 ```
 
-Open http://127.0.0.1:3000/ in Chrome. Speech starts when the page opens. There is no talk button.
+Open http://127.0.0.1:3000/ in Chrome.
 
-Or with Docker:
+Or with Docker, which publishes port 3000:
 
 ```bash
 docker compose up --build
 ```
 
-That publishes `3000:3000`. The image is Node only, so spoken replies fall back to the browser voice. Locally, `python3` with `edge-tts` plays Tamil (Pallavi), Hindi (Swara), and then English (Neerja).
+The Docker image is Node only, so spoken replies use the browser voice. Locally, `python3` with `edge-tts` plays the regional line and then the English line.
 
-## Optional Grok
-
-Copy `.env.example` to `.env` and set `XAI_API_KEY` if you want Grok to read broken Tamil, Hindi, and English transcripts. The file is gitignored. Without the key, the catalog matcher still runs and the status line says the key is not set.
-
-Grok only turns speech into an item, a quantity, or yes or no. Place, price, and stock stay in `public/catalog.js`.
-
-## Checks
+Copy `.env.example` to `.env` only if you want the optional Grok key. `.env` is not committed.
 
 ```bash
 node test.mjs
