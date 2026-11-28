@@ -1,0 +1,170 @@
+:root {
+  color-scheme: light;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  background: #efe8dc;
+  color: #1c1915;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 2.5rem;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: -0.03em;
+  font-family: Palatino, "Iowan Old Style", serif;
+}
+
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.2rem;
+}
+
+.store,
+.label,
+.cloud,
+.pill,
+.step {
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.72rem;
+}
+
+.pill {
+  margin: 0;
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  background: #1c1915;
+  color: #f4f0e6;
+}
+
+.cloud {
+  min-height: 1rem;
+  margin-top: 0.55rem;
+  color: #6b6256;
+}
+
+.stage {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.live,
+.card:last-child {
+  grid-column: 1 / -1;
+}
+
+.card {
+  padding: 1rem;
+  background: #fffdf8;
+  border: 1px solid #e2d8c8;
+  border-radius: 1rem;
+}
+
+.interim,
+.heard,
+.reply,
+.en,
+#place-name,
+.empty {
+  margin: 0.35rem 0 0;
+  line-height: 1.4;
+}
+
+.interim {
+  color: #8a7f70;
+  font-style: italic;
+  min-height: 1.4rem;
+}
+
+.heard,
+#place-name {
+  font-family: Palatino, "Iowan Old Style", serif;
+  font-size: 1.45rem;
+}
+
+.reply {
+  font-size: 1.15rem;
+}
+
+.lang-label {
+  margin: 0.85rem 0 0;
+  color: #8a7f70;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.en {
+  color: #3d3832;
+  font-size: 1.05rem;
+}
+
+.reply-label,
+.step {
+  margin-top: 0.9rem;
+}
+
+.step {
+  color: #0f6b4c;
+}
+
+ul,
+ol {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+}
+
+li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid #efe6d8;
+}
+
+ol li {
+  display: block;
+}
+
+.total {
+  margin: 0.7rem 0 0;
+  font-size: 1.4rem;
+  font-family: Palatino, "Iowan Old Style", serif;
+}
+
+.hidden {
+  display: none;
+}
+
+.listening h1 {
+  color: #0f6b4c;
+}
+
+.speaking h1 {
+  color: #8a4b08;
+}
+
+@media (max-width: 720px) {
+  .stage {
+    grid-template-columns: 1fr;
+  }
+
+  .live,
+  .card:last-child {
+    grid-column: auto;
+  }
+}

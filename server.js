@@ -1,0 +1,211 @@
+import dns from "node:dns";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { catalog } from "./public/catalog.js";
+
+dns.setDefaultResultOrder("ipv4first");
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const publicDir = path.join(__dirname, "public");
+const port = Number(process.env.PORT || 3000);
+
+function loadEnvFile() {
+  let text = "";
+  try {
+    text = fs.readFileSync(path.join(__dirname, ".env"), "utf8");
+  } catch {
+    return;
+  }
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) continue;
+    const eq = trimmed.indexOf("=");
+    const key = trimmed.slice(0, eq).trim();
+    const value = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    if (key && process.env[key] == null) process.env[key] = value;
+  }
+}
+
+loadEnvFile();
+
+const types = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+};
+
+function speechStatus() {
+  const grok = Boolean(process.env.XAI_API_KEY);
+  return {
+    provider: grok ? "grok" : "catalog",
+    sarvam: Boolean(process.env.SARVAM_API_KEY),
+    grok,
+    message: grok ? "Grok ready" : "Grok: key not set",
+  };
+}
+
+function catalogBrief() {
+  return catalog
+    .map((item) => `${item.id}: ${item.aliases.slice(0, 8).join(", ")}`)
+    .join("\n");
+}
+
+async function understand(text, stage, language, asked) {
+  const key = process.env.XAI_API_KEY;
+  const heard = String(text || "").trim().slice(0, 400);
+  if (!key || !heard) return { text: heard, source: "catalog", language: "" };
+  const situation = String(asked || "").trim().slice(0, 240) || "The shopper just started and may name one or more items.";
+  try {
+  const response = await fetch("https://api.x.ai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: process.env.GROK_MODEL || "grok-4.20-0309-non-reasoning",
+      temperature: 0,
+      max_tokens: 40,
+      messages: [
+        {
+          role: "system",
+          content: `You understand a supermarket shopper. The transcript is often broken Tamil, Hindi, English, or a mix, including slang and bad spelling. You already know these languages. Read the meaning from the situation. Do not explain, and do not repeat their wording.\nSituation: ${situation}\nReply with one line only. A yes-or-no situation must be exactly yes or no. A quantity must be a number and a unit. A product must be a catalog alias in the shopper's language. A kind must be standard, toned, slim, country, or bangalore. Hindi speech stays in Hindi aliases. Language hint: ${language || "unknown"}.\nCatalog:\n${catalogBrief()}`,
+        },
+        { role: "user", content: heard },
+      ],
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) {
+    console.error("grok status", response.status);
+    return { text: heard, source: "catalog", language: "" };
+  }
+  const data = await response.json();
+  const line = String(data.choices?.[0]?.message?.content || "")
+    .trim()
+    .split("\n")[0]
+    .replace(/^["']|["']$/g, "")
+    .slice(0, 80);
+  if (!line) return { text: heard, source: "catalog", language: "" };
+  const replyLanguage = /\b(doodh|papita|tamatar|pyaaz|chawal)\b/i.test(line) ? "hi" : "";
+  return { text: line, source: "grok", language: replyLanguage };
+} catch (error) {
+  console.error("grok", error.name || "error", error.message || "", error.cause?.code || error.cause?.message || "");
+  return { text: heard, source: "catalog", language: "" };
+  }
+}
+
+function neuralVoice(lang) {
+  if (lang === "hi") return "hi-IN-SwaraNeural";
+  if (lang === "ta") return "ta-IN-PallaviNeural";
+  if (lang === "en") return "en-IN-NeerjaNeural";
+  return "";
+}
+
+function synthesize(text, lang) {
+  const voice = neuralVoice(lang);
+  if (!voice || !text.trim()) return Promise.reject(new Error("no voice"));
+  const file = path.join(os.tmpdir(), `voice-shopper-${randomUUID()}.mp3`);
+  const script = [
+    "import asyncio, edge_tts, sys",
+    "async def main():",
+    "    await edge_tts.Communicate(sys.argv[1], sys.argv[2]).save(sys.argv[3])",
+    "asyncio.run(main())",
+  ].join("\n");
+  return new Promise((resolve, reject) => {
+    const child = spawn("python3", ["-c", script, text, voice, file]);
+    let err = "";
+    child.stderr.on("data", (chunk) => {
+      err += chunk;
+    });
+    child.on("close", (code) => {
+      if (code !== 0) {
+        fs.unlink(file, () => {});
+        reject(new Error(err || "speech failed"));
+        return;
+      }
+      fs.readFile(file, (error, data) => {
+        fs.unlink(file, () => {});
+        if (error) reject(error);
+        else resolve(data);
+      });
+    });
+  });
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString() || "{}"));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function send(res, status, body, type) {
+  res.writeHead(status, {
+    "Content-Type": type,
+    "Cache-Control": "no-store",
+  });
+  res.end(body);
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url || "/", "http://localhost");
+  if (url.pathname === "/api/status") {
+    send(res, 200, JSON.stringify(speechStatus()), "application/json; charset=utf-8");
+    return;
+  }
+
+  if (url.pathname === "/api/understand" && req.method === "POST") {
+    readJson(req)
+      .then((body) => understand(body.text, body.stage, body.language, body.asked))
+      .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
+      .catch(() => send(res, 200, JSON.stringify({ text: "", source: "catalog" }), "application/json; charset=utf-8"));
+    return;
+  }
+
+  if (url.pathname === "/api/speak" && req.method === "POST") {
+    readJson(req)
+      .then((body) => synthesize(String(body.text || "").slice(0, 500), body.lang))
+      .then((audio) => send(res, 200, audio, "audio/mpeg"))
+      .catch((error) => {
+        console.error(error);
+        send(res, 503, "speech unavailable", "text/plain; charset=utf-8");
+      });
+    return;
+  }
+
+  const requested = url.pathname === "/" ? "/index.html" : url.pathname;
+  const filePath = path.normalize(path.join(publicDir, requested));
+  if (!filePath.startsWith(publicDir)) {
+    send(res, 403, "Forbidden", "text/plain; charset=utf-8");
+    return;
+  }
+
+  fs.readFile(filePath, (error, data) => {
+    if (error) {
+      send(res, 404, "Not found", "text/plain; charset=utf-8");
+      return;
+    }
+    const ext = path.extname(filePath);
+    send(res, 200, data, types[ext] || "application/octet-stream");
+  });
+});
+
+server.listen(port, "0.0.0.0", () => {
+  console.log(`Aisle voice listening on ${port}`);
+});

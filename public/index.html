@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice shopper</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="store">Lulu-style store</p>
+      <div class="status-row">
+        <h1 id="title">Listening</h1>
+        <p id="lang" class="pill">Tamil</p>
+      </div>
+      <p id="cloud" class="cloud"></p>
+    </header>
+
+    <section class="stage">
+      <section class="card live" aria-live="polite">
+        <p class="label">Heard</p>
+        <p id="interim" class="interim">Waiting for speech</p>
+        <p id="heard" class="heard"></p>
+        <p class="label reply-label">Says back</p>
+        <p id="reply-lang" class="lang-label">Tamil</p>
+        <p id="reply" class="reply">The place, one question, or the bill.</p>
+        <p class="lang-label">English</p>
+        <p id="reply-en" class="en">The same line in English.</p>
+        <p id="step" class="step"></p>
+      </section>
+
+      <section id="place" class="card">
+        <p class="label">Place</p>
+        <p id="place-name">Waiting for an item</p>
+        <p id="place-en" class="en"></p>
+      </section>
+
+      <section class="card">
+        <p class="label">Bill</p>
+        <ul id="bill"></ul>
+        <p id="empty" class="empty">No items yet</p>
+        <p id="total" class="total">₹0</p>
+      </section>
+
+      <section class="card">
+        <p class="label">What happened</p>
+        <ol id="log"></ol>
+      </section>
+    </section>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
