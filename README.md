@@ -26,6 +26,31 @@ It starts and runs with no API key. Understanding, intents, and messy-speech rec
 - **Multiple Product Handling** : Customers can communicate their entire grocery list in a single interaction. The application processes each item sequentially, handling product availability, location, quantity, and bill confirmation individually.
 - **Local Intent Understanding** : Browse, find, price, stock, bill, pay, help, greet, and cancel intents are handled locally from the catalog. No secret key is required for this intelligence. The UI still reports whether an optional Grok key is present.
 
+## Catalog
+
+### Purpose
+
+The catalog in `public/catalog.js` is the only source of truth for this demo store. The assistant never invents an aisle, a price, or a stock count. Every spoken place, out-of-stock reply, bill line, map highlight, and browse summary is read from these rows.
+
+It also carries Tamil, Hindi, and English aliases so the same product can be asked for as **vengayam**, **pyaaz**, or **onion**. Parents such as milk and tomato ask for a variant before a sellable row is chosen. Papaya is kept at stock `0` so judges can demo the finished-stock path.
+
+### Demo store items
+
+| Item | Section | Aisle | Side / position | Price | Stock | Say it as |
+| --- | --- | --- | --- | --- | --- | --- |
+| Onion | Vegetables | 1 | right, near the entrance | ₹40/kg | 30 | vengayam, pyaaz, onion |
+| Banana | Vegetables | 1 | right, fruit bay near the back | ₹48/kg | 22 | vazhai, kela, banana |
+| Papaya | Vegetables | 1 | right, halfway along | ₹40/kg | **0 (out of stock)** | pappaali, papita, papaya |
+| Country tomato | Vegetables | 1 | left, first tomato crate | ₹30/kg | 15 | country / nattu (after thakkali / tamatar) |
+| Bangalore tomato | Vegetables | 1 | left, second tomato crate | ₹36/kg | 9 | bangalore (after thakkali / tamatar) |
+| Aavin standard milk | Dairy | 4 | left, first bay | ₹48/L | 24 | paal / doodh → standard |
+| Aavin toned milk | Dairy | 4 | left, second bay | ₹52/L | 18 | paal / doodh → toned |
+| Aavin slim milk | Dairy | 4 | left, third bay | ₹54/L | 6 | paal / doodh → slim |
+| Bread | Bakery | 3 | left, end of the aisle | ₹45/pack | 12 | bread, double roti |
+| Rice | Staples | 6 | right, middle of the aisle | ₹62/kg | 40 | arisi, chawal, rice |
+
+Tomato and milk are asked as the parent first; the assistant then asks which variant. Anything not in this table (for example mango) gets a short “not in this store” reply.
+
 ## Live link
 
 **https://voice-shopper-production.up.railway.app/**
