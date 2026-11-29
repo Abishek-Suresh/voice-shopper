@@ -44,7 +44,7 @@ const types = {
 function speechStatus() {
   const grok = Boolean(process.env.XAI_API_KEY);
   return {
-    provider: grok ? "grok" : "catalog",
+    provider: grok ? "grok" : "local",
     sarvam: Boolean(process.env.SARVAM_API_KEY),
     grok,
     message: grok ? "Grok ready" : "Grok: key not set",
@@ -70,18 +70,19 @@ async function understand(text, stage, language, asked) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: process.env.GROK_MODEL || "grok-4.20-0309-non-reasoning",
+      model: process.env.GROK_MODEL || "grok-4.7",
       temperature: 0,
       max_tokens: 40,
+      reasoning_effort: "low",
       messages: [
         {
           role: "system",
-          content: `You understand a supermarket shopper. The transcript is often broken Tamil, Hindi, English, or a mix, including slang and bad spelling. You already know these languages. Read the meaning from the situation. Do not explain, and do not repeat their wording.\nSituation: ${situation}\nReply with one line only. A yes-or-no situation must be exactly yes or no. A quantity must be a number and a unit. A product must be a catalog alias in the shopper's language. A kind must be standard, toned, slim, country, or bangalore. Hindi speech stays in Hindi aliases. Language hint: ${language || "unknown"}.\nCatalog:\n${catalogBrief()}`,
+          content: `You understand a supermarket shopper. Chrome speech-to-text often destroys Tamil and Hindi into English gibberish. Recover the meaning from the situation, not from exact spelling. Examples of the same bill yes, even when mangled: billil serthudunga, billil sethudunga, serkavum, bilseyarthi, bill la add. Do not explain. Do not repeat their wording.\nSituation: ${situation}\nReply with one line only. A yes-or-no situation must be exactly yes or no. A quantity must be a number and a unit. A product must be a catalog alias in the shopper's language. A kind must be standard, toned, slim, country, or bangalore. Hindi speech stays in Hindi aliases. Language hint: ${language || "unknown"}.\nCatalog:\n${catalogBrief()}`,
         },
         { role: "user", content: heard },
       ],
     }),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) {
     console.error("grok status", response.status);
@@ -109,9 +110,7 @@ function neuralVoice(lang) {
   return "";
 }
 
-function synthesize(text, lang) {
-  const voice = neuralVoice(lang);
-  if (!voice || !text.trim()) return Promise.reject(new Error("no voice"));
+function synthesizeOnce(text, voice) {
   const file = path.join(os.tmpdir(), `voice-shopper-${randomUUID()}.mp3`);
   const script = [
     "import asyncio, edge_tts, sys",
@@ -134,10 +133,27 @@ function synthesize(text, lang) {
       fs.readFile(file, (error, data) => {
         fs.unlink(file, () => {});
         if (error) reject(error);
+        else if (!data?.length) reject(new Error("empty speech"));
         else resolve(data);
       });
     });
   });
+}
+
+async function synthesize(text, lang) {
+  const voice = neuralVoice(lang);
+  const spoken = String(text || "").trim().slice(0, 500);
+  if (!voice || !spoken) return Promise.reject(new Error("no voice"));
+  try {
+    return await synthesizeOnce(spoken, voice);
+  } catch (first) {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    try {
+      return await synthesizeOnce(spoken, voice);
+    } catch (second) {
+      throw second || first;
+    }
+  }
 }
 
 function readJson(req) {

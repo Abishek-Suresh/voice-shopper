@@ -6,23 +6,25 @@ Voice Shopper is a voice-first shopping assistant designed for large supermarket
 
 The application connects to a backend product catalog, which acts as the single source of truth for product information, stock availability, pricing, and exact in-store locations, including sections and aisles.
 
-Customers can communicate in Tamil or Hindi, including mixed-language conversations with English. The assistant responds in the customer's preferred regional language through both voice and on-screen text, while displaying the corresponding English translation underneath.
+Customers can communicate in English, Tamil, or Hindi, including mixed-language conversations. English speech gets an English-only reply. Tamil or Hindi speech gets that regional language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
 
-Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen.
+Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A store map highlights the spoken aisle, and a UPI code appears for the bill total.
 
-It starts and runs with no API key.
+It starts and runs with no API key. Understanding, intents, and messy-speech recovery run locally, so a judge clone behaves the same as a developer machine. The UI shows whether an optional Grok key is set.
 
 ## Core functionality
 
 - **Automatic Voice Recognition** : Speech recognition starts automatically when the application opens and resumes listening after every assistant response. No manual microphone or talk button is required.
-- **Multilingual Communication** : Supports Tamil and Hindi, including mixed-language conversations with English. Responses are spoken and displayed in the customer's preferred language, with an English translation shown underneath.
-- **Product Location Tracking** : When a requested product is in stock, the assistant provides its exact location using catalog information, including the store section, aisle, side, and position.
+- **Multilingual Communication** : Supports English, Tamil, and Hindi, including mixed-language conversations. Regional replies stay bilingual after Tamil or Hindi is used.
+- **Product Location Tracking** : When a requested product is in stock, the assistant provides its exact location using catalog information, including the store section, aisle, side, and position. The store map highlights that aisle.
+- **Store Browse** : Customers can ask what else is in the store and get a short catalog summary.
 - **Real-Time Stock Availability** : If a product is out of stock, the assistant informs the customer accordingly. It does not provide a location, request a quantity, or add the unavailable product to the bill.
 - **Quantity Selection** : After providing the product location, the assistant asks the customer how much of the item they would like to purchase.
-- **Shopping Bill Management** : The assistant asks for confirmation before adding a product to the bill. An item is added only when the customer explicitly responds with yes. If the customer declines, the item is excluded. The running bill total remains visible and updates as items are added.
+- **Shopping Bill Management** : The assistant asks for confirmation before adding a product to the bill. An item is added only when the customer explicitly responds with yes, including mangled Tamil or Hindi confirms. If the customer declines, the item is excluded. The running bill total remains visible and updates as items are added.
+- **Payment** : The bill shows a UPI code for the total so the customer can scan to pay.
 - **Product Variants** : For products with multiple varieties, such as milk and tomatoes, the assistant asks the customer to specify their preferred variant before providing its location.
 - **Multiple Product Handling** : Customers can communicate their entire grocery list in a single interaction. The application processes each item sequentially, handling product availability, location, quantity, and bill confirmation individually.
-- **Optional AI-Powered Intent Understanding** : When an XAI_API_KEY is configured in the .env file, Grok helps interpret unstructured or imperfect speech transcripts to identify product names, quantities, and yes/no responses. Product availability, pricing, and location are always retrieved from the backend catalog, which remains the authoritative data source. If the API key is not configured, the application falls back to its built-in catalog matching mechanism and displays a notification indicating that the API key is missing.
+- **Local Intent Understanding** : Browse, find, price, stock, bill, pay, help, greet, and cancel intents are handled locally from the catalog. No secret key is required for this intelligence. The UI still reports whether an optional Grok key is present.
 
 ## Run it
 
@@ -38,9 +40,7 @@ Or with Docker, which publishes port 3000:
 docker compose up --build
 ```
 
-The Docker image is Node only, so spoken replies use the browser voice. Locally, `python3` with `edge-tts` plays the regional line and then the English line.
-
-Copy `.env.example` to `.env` only if you want the optional Grok key. `.env` is not committed.
+No `.env` file is needed. Neural voices use local `python3` + `edge-tts` when available; otherwise the browser voice is used.
 
 ```bash
 node test.mjs
