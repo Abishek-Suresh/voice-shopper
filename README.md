@@ -26,7 +26,25 @@ It starts and runs with no API key. Understanding, intents, and messy-speech rec
 - **Multiple Product Handling** : Customers can communicate their entire grocery list in a single interaction. The application processes each item sequentially, handling product availability, location, quantity, and bill confirmation individually.
 - **Local Intent Understanding** : Browse, find, price, stock, bill, pay, help, greet, and cancel intents are handled locally from the catalog. No secret key is required for this intelligence. The UI still reports whether an optional Grok key is present.
 
-## Run it
+## Live link
+
+**https://voice-shopper-production.up.railway.app/**
+
+Open the link in Chrome and allow the microphone. No API key is required on the host.
+
+## Deployment
+
+Hosted on [Railway](https://railway.app) from the GitHub repo [`Abishek-Suresh/voice-shopper`](https://github.com/Abishek-Suresh/voice-shopper).
+
+- **Platform:** Railway Web Service  
+- **Source:** GitHub `main` (auto-redeploys on push)  
+- **Runtime:** Docker (`Dockerfile`) or Node (`node server.js`)  
+- **Port:** `3000` (set `PORT=3000` and point public networking at the same port)  
+- **Secrets:** none required  
+
+On the live host, speech recognition and the full local assistant run in Chrome. Neural Tamil/Hindi/English voices fall back to the browser voice because the Docker image is Node-only.
+
+## Run it locally
 
 ```bash
 node server.js
@@ -40,7 +58,7 @@ Or with Docker, which publishes port 3000:
 docker compose up --build
 ```
 
-No `.env` file is needed. Neural voices use local `python3` + `edge-tts` when available; otherwise the browser voice is used.
+No `.env` file is needed. Locally, neural voices use `python3` + `edge-tts` when available; otherwise the browser voice is used.
 
 ```bash
 node test.mjs
