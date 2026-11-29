@@ -47,22 +47,33 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 4. Say: **what else do you have in store**  
    Expect: short catalog summary (not “say the item again”).
 
-### Path B — Out of stock
+### Path B — Hindi item to bill (about 60 seconds)
+
+1. Say: **pyaaz kahan hai**  
+   Expect: onion place in Hindi + English, aisle 1 highlighted, then “kitna?” / how much.
+2. Say: **do kilo** or **2 kg**  
+   Expect: confirm add to bill (still bilingual).
+3. Say: **haan, kripya ise bill mein jod den** (or **han**)  
+   Expect: item added, bill total updates, UPI code appears.
+4. Say: **kya kya hai store mein** or **what else do you have**  
+   Expect: short catalog summary.
+
+### Path C — Out of stock
 
 1. Say: **I cannot find papaya** or **papita kahan hai**  
    Expect: out of stock. No aisle, no quantity, no bill add.
 
-### Path C — Milk variants
+### Path D — Milk variants
 
 1. Say: **paal** or **doodh**  
-   Expect: asks which variant (standard / toned / slim).
+   Expect: asks which variant (standard / toned / slim). Hindi **doodh** keeps Hindi replies.
 2. Say: **standard**  
    Expect: place for Aavin standard, then quantity → confirm → bill.
 
-### Path D — Unknown item
+### Path E — Unknown item
 
-1. Say: **where is the mango**  
-   Expect: one short line that mango is not in this store. No fake aisle.
+1. Say: **where is the mango** or **aam kahan hai**  
+   Expect: one short line that it is not in this store. No fake aisle.
 
 ### What to watch on screen
 
