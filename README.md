@@ -32,7 +32,7 @@ It starts and runs with no API key. Understanding, intents, and messy-speech rec
 
 Open the link in Chrome and allow the microphone. No API key is required on the host.
 
-## Example conversation path for judges
+## Example conversation path
 
 Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak naturally; there is no talk button.
 
