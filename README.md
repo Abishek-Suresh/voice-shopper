@@ -32,6 +32,44 @@ It starts and runs with no API key. Understanding, intents, and messy-speech rec
 
 Open the link in Chrome and allow the microphone. No API key is required on the host.
 
+## Example conversation path for judges
+
+Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak naturally; there is no talk button.
+
+### Path A — Tamil item to bill (about 60 seconds)
+
+1. Say: **vengayam**  
+   Expect: onion place in Tamil + English, aisle 1 highlighted, then “how much?”
+2. Say: **2 kg**  
+   Expect: confirm add to bill (still bilingual).
+3. Say: **billil serthudunga** (or **yes**)  
+   Expect: item added, bill total updates, UPI code appears.
+4. Say: **what else do you have in store**  
+   Expect: short catalog summary (not “say the item again”).
+
+### Path B — Out of stock
+
+1. Say: **I cannot find papaya** or **papita kahan hai**  
+   Expect: out of stock. No aisle, no quantity, no bill add.
+
+### Path C — Milk variants
+
+1. Say: **paal** or **doodh**  
+   Expect: asks which variant (standard / toned / slim).
+2. Say: **standard**  
+   Expect: place for Aavin standard, then quantity → confirm → bill.
+
+### Path D — Unknown item
+
+1. Say: **where is the mango**  
+   Expect: one short line that mango is not in this store. No fake aisle.
+
+### What to watch on screen
+
+- **Store map:** the matching aisle lights up when an in-stock item is found.  
+- **Bill:** lines animate in; total and UPI code update after a yes.  
+- **Grok line:** may say key not set; the demo above still works fully without a key.
+
 ## Deployment
 
 Hosted on [Railway](https://railway.app) from the GitHub repo [`Abishek-Suresh/voice-shopper`](https://github.com/Abishek-Suresh/voice-shopper).
