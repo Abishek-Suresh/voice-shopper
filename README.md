@@ -2,7 +2,7 @@
 
 ## Overview
 
-Voice Shopper is a voice-first shopping assistant **made for offline supermarket customers** — people who still walk the aisle, check fresh produce in person, and want place, stock, and bill help without typing. It does not try to replace Blinkit, Zepto, Swiggy Instamart, or BigBasket. It improves the trip for shoppers who already prefer the store.
+Voice Shopper is a voice-first shopping assistant designed for large supermarkets and retail stores. It enables customers to interact with the application using natural speech to communicate their grocery shopping requirements.
 
 The application connects to a backend product catalog, which acts as the single source of truth for product information, stock availability, pricing, and exact in-store locations, including sections and aisles.
 
@@ -14,7 +14,7 @@ It starts and runs with no API key. Understanding, intents, and messy-speech rec
 
 ## Who it is for
 
-**Primary user:** shoppers inside large-format supermarkets who want to speak their list (Tamil / Hindi / English), find the aisle, check stock, build a bill, and pay — without competing with 10-minute delivery apps.
+Voice Shopper is made for **offline supermarket customers** — people who still walk the aisle, check fresh produce in person, and want place, stock, and bill help without typing. It does not try to replace Blinkit, Zepto, Swiggy Instamart, or BigBasket. It improves the trip for shoppers who already prefer the store.
 
 India remains overwhelmingly an offline grocery market. Useful distinction: people who shop offline, people who order online, and people who use both.
 
