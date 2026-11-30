@@ -43,6 +43,25 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 - **Multiple Product Handling** : Customers can communicate their entire grocery list in a single interaction. The application processes each item sequentially, handling product availability, location, quantity, and bill confirmation individually.
 - **Local Intent Understanding** : Browse, find, price, stock, bill, pay, help, greet, and cancel intents are handled locally from the catalog. No secret key is required for this intelligence. The UI still reports whether an optional Grok key is present.
 
+## Intelligence (local vs ChatGPT-style)
+
+**This hackathon demo is intelligent without any secret key.** Understanding, intents, mishear recovery, bilingual replies, and catalog-honest place/stock/price all run locally in the browser and Node server. Judges and clones get the full shopping flow with an empty `.env`.
+
+To make the assistant **answer like ChatGPT, Gemini, or Grok** — free-form natural language, open-ended chat, creative suggestions beyond fixed intents — you would need a cloud LLM API key in `.env`, for example:
+
+```bash
+# Optional — not required for the hackathon demo
+XAI_API_KEY=your_xai_key_here
+GROK_MODEL=grok-4.7
+```
+
+| Mode | Needs `.env` key? | What you get |
+| --- | --- | --- |
+| **Local (default)** | No | Catalog-grounded shopping assistant; works offline from secrets |
+| **LLM-style (ChatGPT / Gemini / Grok)** | Yes — API key in `.env` | Generative replies; should still call the catalog for aisle, price, and stock so the model does not invent locations |
+
+**Do not commit real keys.** Keep `.env` gitignored. Ship `.env.example` with empty placeholders only. For Scaler × Wispr judging, leave keys unset so the local path stays the source of truth.
+
 ## Catalog
 
 ### Purpose
