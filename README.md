@@ -2,7 +2,7 @@
 
 ## Overview
 
-Voice Shopper is a voice-first shopping assistant designed for large supermarkets and retail stores. It enables customers to interact with the application using natural speech to communicate their grocery shopping requirements.
+Voice Shopper is a voice-first shopping assistant **made for offline supermarket customers** — people who still walk the aisle, check fresh produce in person, and want place, stock, and bill help without typing. It does not try to replace Blinkit, Zepto, Swiggy Instamart, or BigBasket. It improves the trip for shoppers who already prefer the store.
 
 The application connects to a backend product catalog, which acts as the single source of truth for product information, stock availability, pricing, and exact in-store locations, including sections and aisles.
 
@@ -11,6 +11,23 @@ Customers can communicate in English, Tamil, or Hindi, including mixed-language 
 Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A store map highlights the spoken aisle, and a UPI code appears for the bill total.
 
 It starts and runs with no API key. Understanding, intents, and messy-speech recovery run locally, so a judge clone behaves the same as a developer machine. The UI shows whether an optional Grok key is set.
+
+## Who it is for
+
+**Primary user:** shoppers inside large-format supermarkets who want to speak their list (Tamil / Hindi / English), find the aisle, check stock, build a bill, and pay — without competing with 10-minute delivery apps.
+
+India remains overwhelmingly an offline grocery market. Useful distinction: people who shop offline, people who order online, and people who use both.
+
+| Figure | What it means | Source |
+| --- | --- | --- |
+| **98.2% offline / 1.8% online** | Share of India’s food & grocery retail market **by value** (FY2025). Offline still dominates; online is a thin layer, mostly urban quick commerce. | 1Lattice analysis (industry retail breakdowns citing FY25 offline/online split for food & grocery) |
+| **61% supermarket / 45% online** | Share of surveyed consumers who reported buying everyday food from supermarkets vs online stores (multiple-response — the same person can be in both). | Statista Consumer Insights, 2025 |
+| **76%** | Found in-store grocery shopping more enjoyable than online. | Mintel (Indian internet users) |
+| **>50%** | Preferred buying fresh / perishable products in person. | Mintel |
+| **79%** | Agreed online grocery is more convenient — convenience does not fully replace the in-person trip. | Mintel |
+| **85% vs 14%** | Lower-middle-income consumers surveyed preferred offline grocery shopping vs online. | Home Credit study, 2025 |
+
+**Product implication:** Voice Shopper is built for the aisle experience that still carries almost all grocery rupees — speak the list, trust the catalog for place and stock, highlight the map, confirm the bill, show UPI — not for last-mile delivery.
 
 ## Core functionality
 
