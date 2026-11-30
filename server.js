@@ -111,6 +111,14 @@ function neuralVoice(lang) {
   return "";
 }
 
+function neuralVoiceFallback(lang) {
+  if (lang === "ml") return "ml-IN-MidhunNeural";
+  if (lang === "hi") return "hi-IN-MadhurNeural";
+  if (lang === "ta") return "ta-IN-ValluvarNeural";
+  if (lang === "en") return "en-IN-PrabhatNeural";
+  return "";
+}
+
 function prepSpeechText(text) {
   return String(text || "")
     .replace(/\s+/g, " ")
@@ -153,19 +161,26 @@ function synthesizeOnce(text, voice) {
 }
 
 async function synthesize(text, lang) {
-  const voice = neuralVoice(lang);
+  const primary = neuralVoice(lang);
+  const secondary = neuralVoiceFallback(lang);
   const spoken = prepSpeechText(text).slice(0, 500);
-  if (!voice || !spoken) return Promise.reject(new Error("no voice"));
-  try {
-    return await synthesizeOnce(spoken, voice);
-  } catch (first) {
-    await new Promise((resolve) => setTimeout(resolve, 400));
+  if (!primary || !spoken) return Promise.reject(new Error("no voice"));
+  const voices = [primary, secondary].filter(Boolean);
+  let lastError = null;
+  for (const voice of voices) {
     try {
       return await synthesizeOnce(spoken, voice);
-    } catch (second) {
-      throw second || first;
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      try {
+        return await synthesizeOnce(spoken, voice);
+      } catch (retryError) {
+        lastError = retryError || error;
+      }
     }
   }
+  throw lastError || new Error("speech failed");
 }
 
 function readJson(req) {

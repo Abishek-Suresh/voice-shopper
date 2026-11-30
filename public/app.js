@@ -249,21 +249,31 @@ function prepSpeechText(text) {
     .trim();
 }
 
-/** Split into short spoken chunks so full stops get a real pause. */
+function hasIndicScript(text) {
+  return /[\u0B80-\u0BFF\u0900-\u097F\u0D00-\u0D7F]/.test(String(text || ""));
+}
+
+function isPunctuationOnly(text) {
+  return !/[0-9A-Za-z\u0B80-\u0BFF\u0900-\u097F\u0D00-\u0D7F]/.test(String(text || ""));
+}
+
+/** Split on sentence ends so full stops get a real pause. Avoid comma-splitting Indic text. */
 function speechChunks(text) {
   const prepared = prepSpeechText(text);
   if (!prepared) return [];
   const parts = prepared
     .split(/(?<=[.!?।])\s+/)
     .map((part) => part.trim())
-    .filter(Boolean);
-  if (parts.length <= 1) {
+    .filter((part) => part && !isPunctuationOnly(part));
+  if (parts.length) return parts;
+  // Latin-only long lines may still split on commas; Indic should stay whole.
+  if (!hasIndicScript(prepared)) {
     return prepared
-      .split(/(?<=[,;:，、])\s+/)
+      .split(/(?<=[,;:])\s+/)
       .map((part) => part.trim())
-      .filter(Boolean);
+      .filter((part) => part && !isPunctuationOnly(part));
   }
-  return parts;
+  return [prepared];
 }
 
 function pause(ms) {
@@ -342,19 +352,27 @@ function playUrl(url) {
 function speakBrowserChunk(text, lang) {
   return new Promise((resolve) => {
     const synth = window.speechSynthesis;
-    if (!text || !synth) {
+    if (!text || !synth || isPunctuationOnly(text)) {
       resolve();
       return;
     }
     synth.resume?.();
     const utterance = new SpeechSynthesisUtterance(text);
-    const voice = pickVoice(lang);
     const key = voiceKey(lang);
+    let voice = pickVoice(lang);
+    // Wrong-language voices skip Indic letters and only speak "period" / "comma".
+    if (hasIndicScript(text) && voice && !voice.lang.toLowerCase().startsWith(key)) {
+      voice = null;
+    }
+    if (hasIndicScript(text) && !voice) {
+      // No Malayalam/Tamil/Hindi voice installed — do not mangle the script.
+      resolve();
+      return;
+    }
     utterance.lang = voice?.lang
       || (key === "hi" ? "hi-IN" : key === "ta" ? "ta-IN" : key === "ml" ? "ml-IN" : "en-IN");
     if (voice) utterance.voice = voice;
     utterance.pitch = 1;
-    // Slightly slower reads sound less robotic and honour pauses better.
     utterance.rate = key === "en" ? 0.92 : 0.88;
     let settled = false;
     const done = () => {
@@ -377,6 +395,12 @@ async function speakBrowser(text, lang, onDone) {
     return;
   }
   synth.cancel();
+  const key = voiceKey(lang);
+  // If Indic text has no matching installed voice, speak nothing here (caller may use English).
+  if (hasIndicScript(text) && !pickVoice(key)) {
+    onDone();
+    return;
+  }
   const chunks = speechChunks(text);
   for (let i = 0; i < chunks.length; i += 1) {
     await speakBrowserChunk(chunks[i], lang);
@@ -418,10 +442,12 @@ function speak(say, en, lang) {
   beginSpeaking();
   const generation = ++speakGeneration;
   speakTimer = setTimeout(() => endTurn(generation), 60000);
+  const english = prepSpeechText(en || say);
+  const regional = prepSpeechText(say);
   const lines = lang === "en"
-    ? [{ text: prepSpeechText(en || say), lang: "en" }]
-    : [{ text: prepSpeechText(say), lang }]
-      .concat(en && en !== say ? [{ text: prepSpeechText(en), lang: "en" }] : []);
+    ? [{ text: english, lang: "en" }]
+    : [{ text: regional, lang, englishFallback: english }]
+      .concat(english && english !== regional ? [{ text: english, lang: "en" }] : []);
   const run = async () => {
     // Prefer neural (more human). Expand each line into sentence chunks for full-stop pauses.
     const jobs = [];
@@ -429,9 +455,14 @@ function speak(say, en, lang) {
       const chunks = speechChunks(line.text);
       const pieces = chunks.length ? chunks : [line.text];
       for (const piece of pieces) {
-        jobs.push({ text: piece, lang: line.lang, pauseAfter: /[.!?।]/.test(piece.slice(-1)) ? 450 : 240 });
+        if (isPunctuationOnly(piece)) continue;
+        jobs.push({
+          text: piece,
+          lang: line.lang,
+          englishFallback: line.englishFallback || "",
+          pauseAfter: /[.!?।]/.test(piece.slice(-1)) ? 450 : 240,
+        });
       }
-      // Extra beat between regional reply and English translation.
       if (jobs.length) jobs[jobs.length - 1].pauseAfter = Math.max(jobs[jobs.length - 1].pauseAfter, 500);
     }
     const clips = await Promise.all(jobs.map(async (job) => {
@@ -443,6 +474,7 @@ function speak(say, en, lang) {
       for (const url of clips) if (url) URL.revokeObjectURL(url);
       return;
     }
+    let spokeRegional = false;
     for (let i = 0; i < jobs.length; i += 1) {
       if (speakGeneration !== generation) break;
       const job = jobs[i];
@@ -456,9 +488,18 @@ function speak(say, en, lang) {
       }
       if (played) {
         speakPath[key] = "neural";
-      } else {
+        if (key !== "en") spokeRegional = true;
+      } else if (key === "en" || pickVoice(key)) {
         speakPath[key] = "browser";
         await new Promise((resolve) => speakBrowser(job.text, job.lang, resolve));
+        if (key !== "en") spokeRegional = true;
+      } else if (job.englishFallback && !spokeRegional) {
+        // No Malayalam/Tamil/Hindi voice: speak English once instead of punctuation-only garbage.
+        speakPath.en = speakPath.en || "browser";
+        await new Promise((resolve) => speakBrowser(job.englishFallback, "en", resolve));
+        spokeRegional = true;
+        // Skip remaining regional chunks; English line may follow separately.
+        while (i + 1 < jobs.length && jobs[i + 1].lang !== "en") i += 1;
       }
       if (i < jobs.length - 1) await pause(job.pauseAfter || 300);
     }
