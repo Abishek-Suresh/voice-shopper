@@ -12,6 +12,9 @@ const step = document.querySelector("#step");
 const langPill = document.querySelector("#lang");
 const placeName = document.querySelector("#place-name");
 const placeEn = document.querySelector("#place-en");
+const shelfBoard = document.querySelector("#shelf-board");
+const shelfList = document.querySelector("#shelf-list");
+const shelfNote = document.querySelector("#shelf-note");
 const bill = document.querySelector("#bill");
 const empty = document.querySelector("#empty");
 const total = document.querySelector("#total");
@@ -36,6 +39,8 @@ let asrLangCode = "en-IN";
 let earLang = "auto"; // auto | ta | hi | ml | en — forces ASR / Wispr language
 let wisprReady = false;
 let wisprLooping = false;
+let grokReady = false;
+let handlingTurn = false;
 let micStream = null;
 const player = new Audio();
 const silentClip = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
@@ -298,7 +303,56 @@ function markAisle(item) {
   marker.classList.remove("hidden");
 }
 
+function hideShelf() {
+  if (!shelfBoard || !shelfList) return;
+  shelfBoard.classList.add("hidden");
+  shelfList.replaceChildren();
+}
+
+function showShelf(result) {
+  if (!shelfBoard || !shelfList) return;
+  const rows = Array.isArray(result?.shelf) ? result.shelf : [];
+  if (!rows.length) {
+    hideShelf();
+    return;
+  }
+  shelfBoard.classList.remove("hidden");
+  if (shelfNote) {
+    shelfNote.textContent = session.language === "ta"
+      ? "ஒரு பொருள் சொல்லுங்க"
+      : session.language === "hi"
+        ? "कोई चीज़ बोलो"
+        : session.language === "ml"
+          ? "ഒരു സാധനം പറയൂ"
+          : "Say any item to find it";
+  }
+  shelfList.replaceChildren();
+  rows.forEach((item, index) => {
+    const li = document.createElement("li");
+    li.className = `shelf-item${item.stock === 0 ? " is-out" : ""}`;
+    li.style.animationDelay = `${0.05 + index * 0.07}s`;
+    const name = document.createElement("span");
+    name.className = "shelf-item-name";
+    name.textContent = item.localName || item.name;
+    const meta = document.createElement("span");
+    meta.className = "shelf-item-meta";
+    meta.textContent = item.stock === 0
+      ? `${item.section} · aisle ${item.aisle} · out of stock`
+      : `${item.section} · aisle ${item.aisle}`;
+    li.append(name, meta);
+    shelfList.append(li);
+  });
+  placeName.textContent = "Store shelf";
+  placeEn.textContent = `${rows.length} items available to ask for`;
+  markAisle(null);
+}
+
 function showPlace(result) {
+  if (result?.shelf?.length) {
+    showShelf(result);
+    return;
+  }
+  hideShelf();
   if (!result.location) return;
   const item = result.location;
   placeName.textContent = `${item.name}`;
@@ -328,6 +382,8 @@ function showTurn(text, result) {
     step.textContent = "Out of stock";
   } else if (result.added) {
     step.textContent = "Added it to the bill";
+  } else if (result.shelf?.length) {
+    step.textContent = "Listing what is in the store";
   } else if (result.location) {
     step.textContent = "Found the item";
   } else if (/In this store we have|In .+ we have/i.test(result.en)) {
@@ -767,11 +823,48 @@ function pickInterpretation(candidates, stage) {
   return best;
 }
 
-function handleTranscript(transcript, alternatives = []) {
+function needsGrokAssist(score, result, text) {
+  if (!grokReady) return false;
+  if (score < 20) return true;
+  if (/Say the item again|didn't catch|don't have|not in this store/i.test(result.en || "")) return true;
+  // Long natural asks — local intents often miss these.
+  if (String(text || "").trim().split(/\s+/).length >= 5 && score < 40) return true;
+  return false;
+}
+
+async function askGrok(text, stage) {
+  if (!grokReady) return null;
+  try {
+    const response = await fetch("/api/understand", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text,
+        stage,
+        language: session.language,
+        asked: lastAsked,
+      }),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    const line = String(payload.text || "").trim();
+    if (!line) return null;
+    return {
+      text: line,
+      source: payload.source || "grok",
+      language: payload.language || "",
+    };
+  } catch (error) {
+    console.warn("grok assist", error);
+    return null;
+  }
+}
+
+async function handleTranscript(transcript, alternatives = []) {
   const text = String(transcript || "").trim();
   if (!text) return;
   if (Date.now() < ignoreUntil) return;
-  if (speaking) {
+  if (speaking || handlingTurn) {
     queued = text;
     interim.textContent = text;
     return;
@@ -781,30 +874,66 @@ function handleTranscript(transcript, alternatives = []) {
   lastHeard = text;
   lastAt = now;
   pending = "";
+  handlingTurn = true;
   armPlayer();
   const stage = stageOf();
   const priorLang = session.language;
-  const candidates = [
-    text,
-    ...alternatives,
-    ...asrRepairCandidates(text),
-    ...alternatives.flatMap((alt) => asrRepairCandidates(alt)),
-  ];
-  const picked = pickInterpretation(candidates, stage);
-  const result = resolveUtterance(picked.interpreted || text, session);
-  lastAsked = result.en || "";
-  showTurn(picked.heard || text, result);
-  showPlace(result);
-  renderBill();
-  speak(result.say, result.en, session.language);
-  // Tamil/Hindi/Malayalam need a matching ASR model — recreate the recognizer on switch.
-  if (session.language !== priorLang && asrLang() !== asrLangCode) {
-    try {
-      recognition?.abort?.();
-    } catch {
-      /* ignore */
+  try {
+    const candidates = [
+      text,
+      ...alternatives,
+      ...asrRepairCandidates(text),
+      ...alternatives.flatMap((alt) => asrRepairCandidates(alt)),
+    ];
+    let picked = pickInterpretation(candidates, stage);
+    let interpreted = picked.interpreted || text;
+    const before = snapshotSession();
+    let result = resolveUtterance(interpreted, session);
+    let score = scoreResult(result, stage);
+
+    if (needsGrokAssist(score, result, text)) {
+      restoreSession(before);
+      step.textContent = "Thinking…";
+      const assist = await askGrok(text, stage);
+      if (assist?.text) {
+        const grokInterpreted = normalizeUtterance(assist.text, stage) || assist.text;
+        const trial = snapshotSession();
+        const grokResult = resolveUtterance(grokInterpreted, session);
+        const grokScore = scoreResult(grokResult, stage);
+        if (grokScore >= score) {
+          picked = { heard: picked.heard || text, interpreted: grokInterpreted };
+          interpreted = grokInterpreted;
+          result = grokResult;
+          score = grokScore;
+          if (assist.language && !["ta", "hi", "ml"].includes(session.language)) {
+            // Language usually set inside resolve; hint only when still English.
+          }
+        } else {
+          restoreSession(trial);
+          result = resolveUtterance(interpreted, session);
+        }
+      } else {
+        result = resolveUtterance(interpreted, session);
+      }
     }
-    recognition = null;
+
+    lastAsked = result.en || "";
+    showTurn(picked.heard || text, result);
+    showPlace(result);
+    renderBill();
+    speak(result.say, result.en, session.language);
+    if (session.language !== priorLang && asrLang() !== asrLangCode) {
+      try {
+        recognition?.abort?.();
+      } catch {
+        /* ignore */
+      }
+      recognition = null;
+    }
+  } catch (error) {
+    console.warn("handleTranscript", error);
+  } finally {
+    handlingTurn = false;
   }
 }
 
@@ -896,15 +1025,18 @@ async function loadStatus() {
     const response = await fetch("/api/status");
     const status = await response.json();
     wisprReady = Boolean(status.wispr);
-    cloud.textContent = wisprReady
-      ? "Wispr Flow ready"
-      : status.grok
-        ? "Grok ready · Wispr off"
-        : "Wispr: key not set";
+    grokReady = Boolean(status.understand || status.grok);
+    cloud.textContent = status.message
+      || (wisprReady
+        ? (grokReady ? "Wispr + Grok ready" : "Wispr Flow ready")
+        : grokReady
+          ? "Grok assist ready"
+          : "Local catalog");
     if (wisprReady) runWisprLoop();
   } catch {
     wisprReady = false;
-    cloud.textContent = "Wispr: key not set";
+    grokReady = false;
+    cloud.textContent = "Local catalog";
   }
 }
 

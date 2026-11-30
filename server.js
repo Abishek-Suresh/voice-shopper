@@ -41,16 +41,98 @@ const types = {
   ".svg": "image/svg+xml",
 };
 
+function grokEnabled() {
+  return Boolean(process.env.XAI_API_KEY) && process.env.USE_GROK !== "0" && process.env.USE_GROK !== "gemini";
+}
+
+function geminiEnabled() {
+  return Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)
+    && process.env.USE_GEMINI !== "0";
+}
+
+function understandEnabled() {
+  return geminiEnabled() || grokEnabled();
+}
+
+function understandProvider() {
+  if (geminiEnabled()) return "gemini";
+  if (grokEnabled()) return "grok";
+  return "local";
+}
+
 function speechStatus() {
-  const grok = Boolean(process.env.XAI_API_KEY);
+  const provider = understandProvider();
+  const grok = grokEnabled();
+  const gemini = geminiEnabled();
   const wispr = Boolean(process.env.WISPR_API_KEY);
+  const understand = understandEnabled();
+  let message = "Local catalog";
+  if (wispr && understand) message = `Wispr + ${provider} ready`;
+  else if (wispr) message = "Wispr Flow ready";
+  else if (provider === "gemini") message = "Gemini assist ready";
+  else if (provider === "grok") message = "Grok assist ready";
+  else message = "Local catalog · add GEMINI_API_KEY or XAI_API_KEY";
   return {
-    provider: grok ? "grok" : "local",
+    provider,
     wispr,
     sarvam: Boolean(process.env.SARVAM_API_KEY),
     grok,
-    message: wispr ? "Wispr Flow ready" : grok ? "Grok ready" : "Wispr: key not set",
+    gemini,
+    understand,
+    message,
   };
+}
+
+function understandSystemPrompt(stageHint, language, situation) {
+  return [
+    "You are the ear of a supermarket voice shopper.",
+    "Rewrite the shopper's line into ONE short command the local catalog engine can run.",
+    "Never invent aisles, prices, stock, or products outside the catalog.",
+    "ASR often mangles Tamil/Hindi/Malayalam into English gibberish — recover meaning from context.",
+    "",
+    "Output rules (one line only, no quotes, no explanation):",
+    "- yes/no bill confirm → exactly: yes   or   no",
+    "- quantity → like: 1 kg   or   2   or   0.5 kg",
+    "- find item → one catalog alias (onion, vengayam, paal, doodh, thakkali, savala, …)",
+    "- milk/tomato variant → standard | toned | slim | country | bangalore",
+    "- browse store → what is in the store",
+    "- help → help",
+    "- bill → what is on my bill",
+    "- pay → pay with upi",
+    "- clear → clear bill",
+    "- remove → remove onion   (use a catalog alias)",
+    "- unknown grocery not in catalog → where is the mango   (keep the asked name)",
+    "- off-topic / noise → help",
+    "",
+    `Stage: ${stageHint}`,
+    `Language hint: ${language || "unknown"}`,
+    `Last assistant ask: ${situation}`,
+    "",
+    "Catalog (id: aliases):",
+    catalogBrief(),
+  ].join("\n");
+}
+
+function languageHintFromLine(line) {
+  if (/\b(doodh|papita|tamatar|pyaaz|chawal|kela|kahan)\b/i.test(line) || /[\u0900-\u097F]/.test(line)) {
+    return "hi";
+  }
+  if (/\b(paal|vengayam|thakkali|pappaali|vazhai|arisi|vaanganum)\b/i.test(line) || /[\u0B80-\u0BFF]/.test(line)) {
+    return "ta";
+  }
+  if (/\b(savala|ulli|evide)\b/i.test(line) || /[\u0D00-\u0D7F]/.test(line)) {
+    return "ml";
+  }
+  return "";
+}
+
+function cleanUnderstandLine(raw) {
+  return String(raw || "")
+    .trim()
+    .split("\n")[0]
+    .replace(/^["']|["']$/g, "")
+    .replace(/^(rewrite|output|answer)\s*:\s*/i, "")
+    .slice(0, 100);
 }
 
 function catalogBrief() {
@@ -122,12 +204,39 @@ async function transcribeWithWispr(audioBase64, lang) {
   };
 }
 
-async function understand(text, stage, language, asked) {
+async function understandWithGemini(heard, stageHint, language, situation) {
+  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  if (!key) return null;
+  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: understandSystemPrompt(stageHint, language, situation) }] },
+      contents: [{ role: "user", parts: [{ text: heard }] }],
+      generationConfig: {
+        temperature: 0,
+        maxOutputTokens: 48,
+      },
+    }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`gemini ${response.status}: ${detail.slice(0, 200)}`);
+  }
+  const data = await response.json();
+  const line = cleanUnderstandLine(
+    data.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join(" ") || "",
+  );
+  if (!line) return null;
+  return { text: line, source: "gemini", language: languageHintFromLine(line) };
+}
+
+async function understandWithGrok(heard, stageHint, language, situation) {
   const key = process.env.XAI_API_KEY;
-  const heard = String(text || "").trim().slice(0, 400);
-  if (!key || !heard) return { text: heard, source: "catalog", language: "" };
-  const situation = String(asked || "").trim().slice(0, 240) || "The shopper just started and may name one or more items.";
-  try {
+  if (!key) return null;
   const response = await fetch("https://api.x.ai/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -137,35 +246,52 @@ async function understand(text, stage, language, asked) {
     body: JSON.stringify({
       model: process.env.GROK_MODEL || "grok-4.7",
       temperature: 0,
-      max_tokens: 40,
+      max_tokens: 48,
       reasoning_effort: "low",
       messages: [
-        {
-          role: "system",
-          content: `You understand a supermarket shopper. Chrome speech-to-text often destroys Tamil and Hindi into English gibberish. Recover the meaning from the situation, not from exact spelling. Examples of the same bill yes, even when mangled: billil serthudunga, billil sethudunga, serkavum, bilseyarthi, bill la add. Do not explain. Do not repeat their wording.\nSituation: ${situation}\nReply with one line only. A yes-or-no situation must be exactly yes or no. A quantity must be a number and a unit. A product must be a catalog alias in the shopper's language. A kind must be standard, toned, slim, country, or bangalore. Hindi speech stays in Hindi aliases. Language hint: ${language || "unknown"}.\nCatalog:\n${catalogBrief()}`,
-        },
+        { role: "system", content: understandSystemPrompt(stageHint, language, situation) },
         { role: "user", content: heard },
       ],
     }),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(12000),
   });
   if (!response.ok) {
-    console.error("grok status", response.status);
-    return { text: heard, source: "catalog", language: "" };
+    const detail = await response.text().catch(() => "");
+    throw new Error(`grok ${response.status}: ${detail.slice(0, 200)}`);
   }
   const data = await response.json();
-  const line = String(data.choices?.[0]?.message?.content || "")
-    .trim()
-    .split("\n")[0]
-    .replace(/^["']|["']$/g, "")
-    .slice(0, 80);
-  if (!line) return { text: heard, source: "catalog", language: "" };
-  const replyLanguage = /\b(doodh|papita|tamatar|pyaaz|chawal)\b/i.test(line) ? "hi" : "";
-  return { text: line, source: "grok", language: replyLanguage };
-} catch (error) {
-  console.error("grok", error.name || "error", error.message || "", error.cause?.code || error.cause?.message || "");
-  return { text: heard, source: "catalog", language: "" };
+  const line = cleanUnderstandLine(data.choices?.[0]?.message?.content || "");
+  if (!line) return null;
+  return { text: line, source: "grok", language: languageHintFromLine(line) };
+}
+
+async function understand(text, stage, language, asked) {
+  const heard = String(text || "").trim().slice(0, 400);
+  if (!heard || !understandEnabled()) {
+    return { text: heard, source: "catalog", language: "" };
   }
+  const situation = String(asked || "").trim().slice(0, 240)
+    || "The shopper just started and may name one or more items.";
+  const stageHint = String(stage || "find");
+
+  // Prefer Gemini when a key is present; fall back to Grok.
+  if (geminiEnabled()) {
+    try {
+      const gemini = await understandWithGemini(heard, stageHint, language, situation);
+      if (gemini?.text) return gemini;
+    } catch (error) {
+      console.error("gemini", error.message || error);
+    }
+  }
+  if (grokEnabled()) {
+    try {
+      const grok = await understandWithGrok(heard, stageHint, language, situation);
+      if (grok?.text) return grok;
+    } catch (error) {
+      console.error("grok", error.message || error);
+    }
+  }
+  return { text: heard, source: "catalog", language: "" };
 }
 
 function neuralVoice(lang) {

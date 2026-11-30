@@ -532,6 +532,94 @@ ul {
   50% { opacity: 0.72; }
 }
 
+.shelf-board {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(197, 206, 196, 0.9);
+  animation: shelfReveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shelf-board.hidden {
+  display: none;
+}
+
+.shelf-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.shelf-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.shelf-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.shelf-item {
+  margin: 0;
+  padding: 0.7rem 0.75rem 0.65rem;
+  border-left: 3px solid var(--accent);
+  background: linear-gradient(120deg, rgba(31, 122, 77, 0.1), rgba(255, 255, 255, 0.35));
+  opacity: 0;
+  transform: translateY(0.7rem);
+  animation: shelfItemIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.shelf-item-name {
+  display: block;
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.shelf-item-meta {
+  display: block;
+  margin-top: 0.22rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.shelf-item.is-out {
+  border-left-color: #9a5b12;
+  background: linear-gradient(120deg, rgba(154, 91, 18, 0.12), rgba(255, 255, 255, 0.3));
+}
+
+@keyframes shelfReveal {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shelfItemIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem) scale(0.98);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
 @media (max-width: 860px) {
   .top {
     flex-direction: column;
@@ -548,5 +636,9 @@ ul {
       "live"
       "plan"
       "bill";
+  }
+
+  .shelf-list {
+    grid-template-columns: 1fr;
   }
 }

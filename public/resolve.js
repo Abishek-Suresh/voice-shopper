@@ -626,19 +626,29 @@ function isBrowse(text) {
     /\bwhat (else )?(do you )?have\b/,
     /\bwhat('s| is) in (the )?store\b/,
     /\bwhat (items|products|things)\b/,
+    /\bwhat (are|is) available\b/,
+    /\bwhat('s| is) available (in|at) (the )?store\b/,
+    /\bavailable in (the )?store\b/,
     /\b(show|list|tell) (me )?(the )?(items|products|catalog|list|store)\b/,
     /\bavailable items\b/,
     /\bin (the )?store (what|items)\b/,
-    /\bkya kya (hai|he)\b/,
+    /\bkya kya (hai|he|mila|available)\b/,
     /\bkya available\b/,
+    /\bkya (sab )?(available|hai)\b/,
+    /\bdukaan mein (kya|kya kya)\b/,
     /\baukath\b/,
-    /\benna (enna )?(iruku|irukku|irukarthu|irukku)\b/,
+    /\benna (enna )?(iruku|irukku|irukarthu|irukku|available)\b/,
     /\bkadai(yil|la)? enna\b/,
     /\bstore la enna\b/,
+    /\bkadaiyil (enna|ethu)\b/,
     /\bmenu (enna|kya)\b/,
     /\bentha\b.*\bundu\b/,
     /\bkadayil entha\b/,
-    /എന്തൊക്കെ|എന്തുണ്ട്/,
+    /\bentha ellam undo\b/,
+    /\bkadayil enthu\b/,
+    /என்னென்ன|என்ன இருக்கு|கடையில் என்ன/,
+    /क्या क्या|दुकान में क्या|क्या उपलब्ध/,
+    /എന്തൊക്കെ|എന്തുണ്ട്|കടയിൽ എന്ത്/,
   ]);
 }
 
@@ -814,6 +824,14 @@ function catalogSummary(lang, section) {
   const en = section
     ? `In ${section} we have ${items.map((item) => item.name).join(", ")}.`
     : `In this store we have ${enParts.join(". ")}.`;
+  const shelf = items.map((item) => ({
+    id: item.id,
+    name: item.name,
+    localName: isRegional(lang) ? local(spokenName, item.id, lang) : item.name,
+    section: item.section,
+    aisle: item.aisle,
+    stock: item.stock,
+  }));
   if (isRegional(lang)) {
     const parts = sections.map((sec) => {
       const group = items.filter((item) => item.section === sec);
@@ -827,9 +845,9 @@ function catalogSummary(lang, section) {
     } else if (lang === "ta") say = `இந்த கடையில் ${parts.join(". ")}.`;
     else if (lang === "hi") say = `इस दुकान में ${parts.join(". ")}.`;
     else say = `ഈ കടയിൽ ${parts.join(". ")}.`;
-    return { say, en, location: null, added: null };
+    return { say, en, location: null, added: null, shelf };
   }
-  return { say: en, en, location: null, added: null };
+  return { say: en, en, location: null, added: null, shelf };
 }
 
 function helpLine(lang) {

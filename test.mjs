@@ -152,6 +152,19 @@ assert.match(browse.en, /In this store we have/i);
 assert.match(browse.en, /Banana/);
 assert.match(browse.en, /Onion/);
 assert.doesNotMatch(browse.en, /don't have what/i);
+assert.ok(Array.isArray(browse.shelf));
+assert.ok(browse.shelf.length >= 4);
+assert.ok(browse.shelf.some((row) => row.id === "onion"));
+
+const availableAsk = resolveUtterance("what are available in the store", createSession());
+assert.match(availableAsk.en, /In this store we have/i);
+assert.ok(availableAsk.shelf?.length >= 4);
+
+const availableHi = createSession();
+const availableHiReply = resolveUtterance("दुकान में क्या क्या है", availableHi);
+assert.equal(availableHi.language, "hi");
+assert.ok(availableHiReply.shelf?.length >= 4);
+assert.match(availableHiReply.say, /[\u0900-\u097F]/);
 
 const help = resolveUtterance("help", createSession());
 assert.match(help.en, /item|what is in the store/i);
