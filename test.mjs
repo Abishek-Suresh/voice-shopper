@@ -264,4 +264,41 @@ assert.match(pay, /am=80(&|$)/);
 assert.match(pay, /^upi:\/\/pay\?/);
 assert.equal(upiLink(0), "");
 
+// Grams must convert to kg — never "500 kg".
+const gramSession = createSession();
+resolveUtterance("onion", gramSession);
+const grams = resolveUtterance("500 grams", gramSession);
+assert.match(grams.en, /0\.5 kg/i);
+assert.doesNotMatch(grams.en, /500 kg/);
+resolveUtterance("yes", gramSession);
+assert.equal(gramSession.bill[0].amount, 0.5);
+assert.equal(gramSession.bill[0].total, 20);
+
+const totalAsk = createSession();
+totalAsk.bill.push({ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40, byWeight: true });
+assert.match(resolveUtterance("what is the total", totalAsk).en, /Total 40/i);
+assert.doesNotMatch(resolveUtterance("what is the total", totalAsk).en, /don't have total/i);
+
+const clearSession = createSession();
+clearSession.bill.push({ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40, byWeight: true });
+assert.match(resolveUtterance("clear bill", clearSession).en, /Cleared the bill/i);
+assert.equal(clearSession.bill.length, 0);
+
+const removeSession = createSession();
+removeSession.bill.push({ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40, byWeight: true });
+removeSession.bill.push({ id: "banana", name: "Banana", amount: 1, unit: "kg", price: 48, total: 48, byWeight: true });
+assert.match(resolveUtterance("remove onion", removeSession).en, /Banana/i);
+assert.equal(removeSession.bill.length, 1);
+assert.equal(removeSession.bill[0].id, "banana");
+
+assert.doesNotMatch(resolveUtterance("who are you", createSession()).en, /don't have/i);
+assert.match(resolveUtterance("who are you", createSession()).en, /item|store|bill|UPI/i);
+assert.doesNotMatch(resolveUtterance("recommend something", createSession()).en, /don't have recommend/i);
+assert.doesNotMatch(resolveUtterance("what's the cheapest", createSession()).en, /don't have cheapest/i);
+assert.doesNotMatch(resolveUtterance("out of stock items", createSession()).en, /don't have stock/i);
+assert.match(resolveUtterance("goodbye", createSession()).en, /No problem|grocery item/i);
+assert.doesNotMatch(resolveUtterance("undefined", createSession()).en, /don't have undefined/i);
+assert.doesNotMatch(resolveUtterance("start over", createSession()).en, /don't have over/i);
+assert.match(resolveUtterance("start over", createSession()).en, /Cleared the bill/i);
+
 console.log("resolve checks passed");

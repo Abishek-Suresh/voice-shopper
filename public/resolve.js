@@ -208,12 +208,18 @@ const amountWords = {
 };
 
 function spokenAmount(text) {
-  const digits = clean(text).match(/\b(\d+(?:\.\d+)?)\s*(kg|kilo|litre|liter|l|pack)?\b/);
+  const value = clean(text);
+  // 500 grams / 250 g → kg; never treat gram counts as whole kilos.
+  const grams = value.match(/\b(\d+(?:\.\d+)?)\s*(g|gm|grams?)\b/);
+  if (grams) return Number(grams[1]) / 1000;
+  const ml = value.match(/\b(\d+(?:\.\d+)?)\s*(ml|millilitres?|milliliters?)\b/);
+  if (ml) return Number(ml[1]) / 1000;
+  const digits = value.match(/\b(\d+(?:\.\d+)?)\s*(kg|kilos?|litres?|liters?|l|pack)?\b/);
   if (digits) return Number(digits[1]);
   const folded = fold(text);
   for (const [word, amount] of Object.entries(amountWords)) {
     const token = /[\u0B80-\u0BFF]/.test(word) ? word : fold(word);
-    if (new RegExp(`(?:^|\\s)${token}(?:\\s|$)`).test(/[\u0B80-\u0BFF]/.test(word) ? clean(text) : folded)) {
+    if (new RegExp(`(?:^|\\s)${token}(?:\\s|$)`).test(/[\u0B80-\u0BFF]/.test(word) ? value : folded)) {
       return amount;
     }
   }
@@ -427,6 +433,10 @@ const nonProductWords = new Set([
   "today", "tomorrow", "yesterday", "week", "month", "year",
   "money", "cash", "card", "wallet", "account", "password", "otp", "login",
   "else", "otherwise", "instead", "anyway", "anyhow", "whatsoever",
+  "are", "you", "your", "yourself", "recommend", "recommends", "suggestion", "suggest",
+  "cheapest", "expensive", "cheaper", "costly", "best", "worst", "total", "grand",
+  "over", "script", "alert", "undefined", "null", "none", "nada", "stock", "stocks",
+  "louder", "softer", "volume", "aisle", "aisles", "map", "qr", "code",
 ]);
 
 function contentWords(text) {
@@ -474,6 +484,7 @@ function isPoliteAside(text) {
     /\b(sorry|excuse me|my bad)\b/,
     /\b(please wait|hold on|one moment|wait a (sec|second|minute))\b/,
     /\b(ok(ay)? wait)\b/,
+    /\b(bye|goodbye|good bye|see you|cya)\b/,
   ]);
 }
 
@@ -625,8 +636,15 @@ function isHelp(text) {
   return matchesAny(text, [
     /\bhelp\b/,
     /\bwhat can you do\b/,
+    /\bwho are you\b/,
+    /\bwhat are you\b/,
     /\bhow (do|does|to) (this|it) work\b/,
     /\bhow to use\b/,
+    /\brecommend\b/,
+    /\bsuggest(ion|ions| something)?\b/,
+    /\b(what'?s|what is) the cheapest\b/,
+    /\bcheapest\b/,
+    /\bout of stock( items)?\b/,
     /\budiyavum\b/,
     /\bmadhiri sol\b/,
     /\bmadad\b/,
@@ -676,12 +694,33 @@ function isGreet(text) {
   ]);
 }
 
+function isClearBill(text) {
+  return matchesAny(text, [
+    /\b(clear|empty|reset)\s+(my\s+|the\s+)?bill\b/,
+    /\bbill\s+(clear|empty|reset)\b/,
+    /\bstart\s+over\b/,
+    /\breset\s+(the\s+)?(trip|cart|bill|everything|all)\b/,
+  ]);
+}
+
+function isRemoveAsk(text) {
+  return matchesAny(text, [
+    /\b(remove|delete|drop)\b/,
+    /\btake\s+(it\s+|them\s+)?off\b/,
+    /\b(remove|delete)\s+from\s+(the\s+|my\s+)?bill\b/,
+  ]);
+}
+
 function isBillAsk(text) {
-  if (isYes(text) || isNo(text) || /\b(add|serk|serth|jod|pay|upi|qr)\b/.test(text)) return false;
+  if (isYes(text) || isNo(text) || isClearBill(text) || isRemoveAsk(text)) return false;
+  if (/\b(add|serk|serth|jod|pay|upi|qr)\b/.test(text)) return false;
   return matchesAny(text, [
     /\b(my |the )?bill\b/,
     /\bbill total\b/,
     /\bmy total\b/,
+    /\bwhat('s| is) (the |my )?total\b/,
+    /\b(the |my )?total\b/,
+    /\bgrand total\b/,
     /\bhow much (is|for) (my |the )?bill\b/,
     /\bwhat('s| is) (on )?my bill\b/,
     /\bshow (me )?(my |the )?bill\b/,
@@ -724,6 +763,7 @@ function isStockAsk(text) {
 }
 
 function isCancel(text) {
+  if (isClearBill(text)) return false;
   return matchesAny(text, [
     /\bcancel\b/,
     /\bnever mind\b/,
@@ -931,8 +971,13 @@ export function detectIntent(raw, text, hits, session) {
   // Intent phrases use the original utterance. hear() strips where/kahan and would hide find-asks.
   const spoken = clean(raw);
   const normalized = clean(text || raw);
+  const found = Array.isArray(hits) ? hits : [];
+  if (isClearBill(spoken) || isClearBill(normalized)) return { intent: "clear_bill", entities: {} };
+  if (isRemoveAsk(spoken) || isRemoveAsk(normalized)) {
+    return { intent: "remove", entities: { items: found } };
+  }
   if (isCancel(spoken) || isCancel(normalized)) return { intent: "cancel", entities: {} };
-  if ((isGreet(spoken) || isGreet(normalized)) && !hits.length) return { intent: "greet", entities: {} };
+  if ((isGreet(spoken) || isGreet(normalized)) && !found.length) return { intent: "greet", entities: {} };
   if (isPoliteAside(spoken) || isPoliteAside(normalized)) return { intent: "aside", entities: {} };
   if (isHelp(spoken) || isHelp(normalized) || isGuideAsk(spoken) || isGuideAsk(normalized)) {
     return { intent: "help", entities: { lang: preferredLangFrom(raw) || preferredLangFrom(text) || "" } };
@@ -942,13 +987,13 @@ export function detectIntent(raw, text, hits, session) {
   }
   if (isPayAsk(spoken) || isPayAsk(normalized)) return { intent: "pay", entities: {} };
   if (isBillAsk(spoken) || isBillAsk(normalized)) return { intent: "bill", entities: {} };
-  if (hits.length && (isPriceAsk(spoken) || isPriceAsk(normalized))) {
-    return { intent: "price", entities: { items: hits } };
+  if (found.length && (isPriceAsk(spoken) || isPriceAsk(normalized))) {
+    return { intent: "price", entities: { items: found } };
   }
-  if (hits.length && (isStockAsk(spoken) || isStockAsk(normalized))) {
-    return { intent: "stock", entities: { items: hits } };
+  if (found.length && (isStockAsk(spoken) || isStockAsk(normalized))) {
+    return { intent: "stock", entities: { items: found } };
   }
-  if (hits.length) return { intent: "find", entities: { items: hits } };
+  if (found.length) return { intent: "find", entities: { items: found } };
   if (isUnclearAsk(spoken) || isUnclearAsk(normalized)) {
     return { intent: "unclear", entities: {} };
   }
@@ -1123,7 +1168,7 @@ export function resolveUtterance(raw, session) {
     if (intent.intent === "pending_answer" || shortAnswer || spokenAmount(text) != null || (!looking && (isYes(text) || isNo(text)))) {
       return answerPending(session, text, lang);
     }
-    if (["browse", "help", "greet", "bill", "pay", "cancel", "find", "unknown_item"].includes(intent.intent)) {
+    if (["browse", "help", "greet", "aside", "bill", "pay", "cancel", "clear_bill", "remove", "find", "unknown_item"].includes(intent.intent)) {
       session.pending = null;
     } else {
       // Mishears like "translate" while waiting for qty/yes — keep the pending ask.
@@ -1136,6 +1181,49 @@ export function resolveUtterance(raw, session) {
     session.openParentId = null;
     session.queue = [];
     return cancelLine(lang);
+  }
+  if (intent.intent === "clear_bill") {
+    session.bill = [];
+    session.pending = null;
+    session.openParentId = null;
+    session.queue = [];
+    const en = "Cleared the bill. Tell me the next item.";
+    if (lang === "ta") {
+      return { say: "பில்லை காலி பண்ணிட்டேன். அடுத்த பொருள் சொல்லுங்க.", en, location: null, added: null };
+    }
+    if (lang === "hi") {
+      return { say: "बिल खाली कर दिया. अगली चीज़ बोलो.", en, location: null, added: null };
+    }
+    if (lang === "ml") {
+      return { say: "ബിൽ ക്ലിയർ ചെയ്തു. അടുത്ത സാധനം പറയൂ.", en, location: null, added: null };
+    }
+    return { say: en, en, location: null, added: null };
+  }
+  if (intent.intent === "remove") {
+    const targets = intent.entities?.items || [];
+    if (!targets.length) {
+      const en = "Say which bill item to remove — for example remove onion.";
+      if (lang === "ta") return { say: "எந்த பில் பொருளை நீக்கணும்னு சொல்லுங்க — உதாரணம் remove onion.", en, location: null, added: null };
+      if (lang === "hi") return { say: "बिल से कौन सी चीज़ हटानी है बोलो — जैसे remove onion.", en, location: null, added: null };
+      if (lang === "ml") return { say: "ബില്ലിൽ നിന്ന് ഏത് സാധനം നീക്കണം പറയൂ — ഉദാ remove onion.", en, location: null, added: null };
+      return { say: en, en, location: null, added: null };
+    }
+    const ids = new Set(targets.map((item) => item.id));
+    const before = session.bill.length;
+    session.bill = session.bill.filter((line) => !ids.has(line.id));
+    if (session.bill.length === before) {
+      const en = "That item is not on the bill.";
+      if (lang === "ta") return { say: "அது பில்லில் இல்லை.", en, location: null, added: null };
+      if (lang === "hi") return { say: "वह चीज़ बिल में नहीं है.", en, location: null, added: null };
+      if (lang === "ml") return { say: "ആ സാധനം ബില്ലിൽ ഇല്ല.", en, location: null, added: null };
+      return { say: en, en, location: null, added: null };
+    }
+    return {
+      say: billSpeech(session.bill, lang),
+      en: billSpeech(session.bill, "en"),
+      location: null,
+      added: null,
+    };
   }
   if (intent.intent === "greet") return greetLine(lang);
   if (intent.intent === "aside") return asideLine(lang);
