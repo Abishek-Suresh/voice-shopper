@@ -362,15 +362,35 @@ function showPlace(result) {
   markAisle(item.stock === 0 ? null : item);
 }
 
+function isRegionalLang(lang) {
+  return lang === "ta" || lang === "hi" || lang === "ml";
+}
+
+/** If the shopper spoke Tamil/Hindi/Malayalam, lock that for bilingual replies. */
+function lockShopperLanguage(text, alternatives = []) {
+  for (const sample of [text, ...alternatives]) {
+    const lang = languageOf(sample);
+    if (isRegionalLang(lang)) {
+      session.language = lang;
+      return lang;
+    }
+  }
+  return session.language;
+}
+
 function showTurn(text, result) {
   heard.textContent = text;
   interim.textContent = "";
-  const regional = session.language === "ta" || session.language === "hi" || session.language === "ml";
+  const regional = isRegionalLang(session.language);
+  const regionalLine = result.say || result.en || "";
+  const englishLine = result.en || result.say || "";
   replyLang.textContent = languageName[session.language] || "English";
-  reply.textContent = regional ? result.say : (result.en || result.say);
-  replyEn.textContent = result.en;
-  replyEnLabel.classList.toggle("hidden", !regional || !result.en || result.en === result.say);
-  replyEn.classList.toggle("hidden", !regional || !result.en || result.en === result.say);
+  // Regional ask → regional sentence on top, English always visible underneath.
+  reply.textContent = regional ? regionalLine : englishLine;
+  replyEn.textContent = englishLine;
+  const showEnglish = regional && Boolean(englishLine);
+  replyEnLabel.classList.toggle("hidden", !showEnglish);
+  replyEn.classList.toggle("hidden", !showEnglish);
   langPill.textContent = languageName[session.language] || "English";
   if (session.pending?.stage === "qty") {
     step.textContent = "Asking the quantity";
@@ -878,12 +898,8 @@ async function handleTranscript(transcript, alternatives = []) {
   armPlayer();
   const stage = stageOf();
   const priorLang = session.language;
-  // Lock regional language from the shopper's raw words (romanized Tamil etc.)
-  // before Gemini rewrites the line into English catalog commands.
-  const heardLang = languageOf(text);
-  if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
-    session.language = heardLang;
-  }
+  // Simple rule: regional speech → lock that language for bilingual reply + English line.
+  lockShopperLanguage(text, alternatives);
   try {
     const candidates = [
       text,
@@ -899,42 +915,36 @@ async function handleTranscript(transcript, alternatives = []) {
 
     if (needsGrokAssist(score, result, text)) {
       restoreSession(before);
-      if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
-        session.language = heardLang;
-      }
+      lockShopperLanguage(text, alternatives);
       step.textContent = "Thinking…";
       const assist = await askGrok(text, stage);
       if (assist?.text) {
-        const grokInterpreted = normalizeUtterance(assist.text, stage) || assist.text;
+        const assisted = normalizeUtterance(assist.text, stage) || assist.text;
         const trial = snapshotSession();
-        if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
-          session.language = heardLang;
-        }
-        const grokResult = resolveUtterance(grokInterpreted, session);
-        const grokScore = scoreResult(grokResult, stage);
-        if (grokScore >= score) {
-          picked = { heard: picked.heard || text, interpreted: grokInterpreted };
-          interpreted = grokInterpreted;
-          result = grokResult;
-          score = grokScore;
+        lockShopperLanguage(text, alternatives);
+        const assistedResult = resolveUtterance(assisted, session);
+        const assistedScore = scoreResult(assistedResult, stage);
+        if (assistedScore >= score) {
+          picked = { heard: picked.heard || text, interpreted: assisted };
+          interpreted = assisted;
+          result = assistedResult;
+          score = assistedScore;
         } else {
           restoreSession(trial);
-          if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
-            session.language = heardLang;
-          }
+          lockShopperLanguage(text, alternatives);
           result = resolveUtterance(interpreted, session);
         }
       } else {
-        if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
-          session.language = heardLang;
-        }
+        lockShopperLanguage(text, alternatives);
         result = resolveUtterance(interpreted, session);
       }
     }
-    if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
-      session.language = heardLang;
-    }
 
+    // Keep reply language tied to what the shopper spoke, not Gemini's English rewrite.
+    lockShopperLanguage(text, alternatives);
+    if (isRegionalLang(session.language) && result.en && result.say === result.en) {
+      result = resolveUtterance(interpreted, session);
+    }
     lastAsked = result.en || "";
     showTurn(picked.heard || text, result);
     showPlace(result);

@@ -85,10 +85,11 @@ function speechStatus() {
 
 function understandSystemPrompt(stageHint, language, situation) {
   return [
-    "You are the ear of a supermarket voice shopper.",
-    "Rewrite the shopper's line into ONE short command the local catalog engine can run.",
-    "Never invent aisles, prices, stock, or products outside the catalog.",
-    "ASR often mangles Tamil/Hindi/Malayalam into English gibberish — recover meaning from context.",
+              "You are the ear of a supermarket voice shopper.",
+              "Rewrite the shopper's line into ONE short command the local catalog engine can run.",
+              "Never invent aisles, prices, stock, or products outside the catalog.",
+              "ASR often mangles Tamil/Hindi/Malayalam into English gibberish — recover meaning from context.",
+              "The app will reply in the shopper's regional language plus English; you only rewrite the command.",
     "",
     "Output rules (one line only, no quotes, no explanation):",
     "- yes/no bill confirm → exactly: yes   or   no",
