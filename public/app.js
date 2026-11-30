@@ -19,6 +19,7 @@ const pay = document.querySelector("#pay");
 const qr = document.querySelector("#qr");
 const cloud = document.querySelector("#cloud");
 const title = document.querySelector("#title");
+const earBoard = document.querySelector("#ear");
 
 let recognition = null;
 let speaking = false;
@@ -32,17 +33,58 @@ let speakTimer = 0;
 let speakGeneration = 0;
 let ignoreUntil = 0;
 let asrLangCode = "en-IN";
+let earLang = "auto"; // auto | ta | hi | ml | en — forces ASR / Wispr language
+let wisprReady = false;
+let wisprLooping = false;
+let micStream = null;
 const player = new Audio();
 const silentClip = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
 let armToken = 0;
 let listenCycles = 0;
+const languageName = { ta: "Tamil", hi: "Hindi", ml: "Malayalam", en: "English" };
 
 function asrLang() {
-  if (session.language === "hi") return "hi-IN";
-  if (session.language === "ml") return "ml-IN";
-  if (session.language === "ta") return "ta-IN";
+  const forced = earLang !== "auto" ? earLang : session.language;
+  if (forced === "hi") return "hi-IN";
+  if (forced === "ml") return "ml-IN";
+  if (forced === "ta") return "ta-IN";
+  if (forced === "en") return "en-IN";
   return "en-IN";
 }
+
+function wisprLangHint() {
+  if (earLang !== "auto") return earLang;
+  if (session.language === "ta" || session.language === "hi" || session.language === "ml") {
+    return session.language;
+  }
+  return "auto";
+}
+
+function setEar(next) {
+  earLang = next;
+  for (const btn of earBoard?.querySelectorAll(".ear-btn") || []) {
+    btn.classList.toggle("active", btn.dataset.ear === next);
+  }
+  if (next === "ta" || next === "hi" || next === "ml" || next === "en") {
+    session.language = next;
+    langPill.textContent = languageName[next] || "English";
+  }
+  // Recreate Chrome ASR on the matching locale; Tamil needs ta-IN / Wispr ["ta"].
+  try {
+    recognition?.abort?.();
+  } catch {
+    /* ignore */
+  }
+  recognition = null;
+  asrLangCode = "";
+  if (!speaking) listen();
+}
+
+earBoard?.addEventListener("click", (event) => {
+  const btn = event.target.closest(".ear-btn");
+  if (!btn?.dataset?.ear) return;
+  setEar(btn.dataset.ear);
+});
 
 /** Extra ASR guesses — en-IN often writes Tamil paal as Paul / pool / pearl. */
 function asrRepairCandidates(text) {
@@ -65,11 +107,130 @@ function asrRepairCandidates(text) {
   return out;
 }
 
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === "string") resolve(reader.result.split(",")[1] || "");
+      else reject(new Error("base64 failed"));
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function webmToWav16k(webmBlob) {
+  const audioContext = new AudioContext();
+  try {
+    const arrayBuffer = await webmBlob.arrayBuffer();
+    const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+    const targetSampleRate = 16000;
+    const newLength = Math.max(1, Math.floor(audioBuffer.length * (targetSampleRate / audioBuffer.sampleRate)));
+    const offline = new OfflineAudioContext(1, newLength, targetSampleRate);
+    const source = offline.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(offline.destination);
+    source.start(0);
+    const rendered = await offline.startRendering();
+    const samples = rendered.getChannelData(0);
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    const writeString = (offset, string) => {
+      for (let i = 0; i < string.length; i += 1) view.setUint8(offset + i, string.charCodeAt(i));
+    };
+    writeString(0, "RIFF");
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeString(8, "WAVE");
+    writeString(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, targetSampleRate, true);
+    view.setUint32(28, targetSampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeString(36, "data");
+    view.setUint32(40, samples.length * 2, true);
+    let offset = 44;
+    for (let i = 0; i < samples.length; i += 1) {
+      const sample = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+    return new Blob([view], { type: "audio/wav" });
+  } finally {
+    await audioContext.close().catch(() => {});
+  }
+}
+
+async function ensureMic() {
+  if (micStream) return micStream;
+  micStream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      channelCount: 1,
+    },
+  });
+  return micStream;
+}
+
+async function recordWisprChunk(ms = 2400) {
+  const stream = await ensureMic();
+  const chunks = [];
+  const recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm" });
+  const done = new Promise((resolve) => {
+    recorder.ondataavailable = (event) => {
+      if (event.data?.size) chunks.push(event.data);
+    };
+    recorder.onstop = () => resolve();
+  });
+  recorder.start();
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  if (recorder.state !== "inactive") recorder.stop();
+  await done;
+  if (!chunks.length) return null;
+  return new Blob(chunks, { type: "audio/webm" });
+}
+
+async function transcribeWisprBlob(webmBlob) {
+  const wav = await webmToWav16k(webmBlob);
+  const audio = await blobToBase64(wav);
+  if (!audio) return null;
+  const response = await fetch("/api/transcribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ audio, language: wisprLangHint() }),
+  });
+  if (!response.ok) return null;
+  const payload = await response.json();
+  return String(payload.text || "").trim();
+}
+
+async function runWisprLoop() {
+  if (!wisprReady || wisprLooping) return;
+  wisprLooping = true;
+  while (wisprReady) {
+    if (speaking || document.hidden) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      continue;
+    }
+    try {
+      const webm = await recordWisprChunk(earLang === "ta" || earLang === "ml" ? 2800 : 2400);
+      if (!webm || speaking) continue;
+      const text = await transcribeWisprBlob(webm);
+      if (text) handleTranscript(text, [text]);
+    } catch (error) {
+      console.warn("wispr ear", error);
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    }
+  }
+  wisprLooping = false;
+}
+
 function rupees(value) {
   return `₹${value}`;
 }
-
-const languageName = { ta: "Tamil", hi: "Hindi", ml: "Malayalam", en: "English" };
 
 function renderBill() {
   empty.classList.toggle("hidden", session.bill.length > 0);
@@ -690,7 +851,9 @@ function listen() {
       }
       if (finalText.trim()) {
         pending = "";
-        handleTranscript(finalText, alternatives);
+        // When Wispr Flow is live, Chrome is only a live caption — Flow owns finals.
+        if (!wisprReady) handleTranscript(finalText, alternatives);
+        else interim.textContent = finalText.trim();
       }
     };
     recognition.onend = () => {
@@ -698,7 +861,7 @@ function listen() {
       listenCycles += 1;
       const leftover = pending.trim();
       pending = "";
-      if (leftover && !speaking && Date.now() >= ignoreUntil) handleTranscript(leftover);
+      if (leftover && !wisprReady && !speaking && Date.now() >= ignoreUntil) handleTranscript(leftover);
       if (!speaking) setTimeout(listen, 280);
     };
     recognition.onerror = (event) => {
@@ -732,9 +895,16 @@ async function loadStatus() {
   try {
     const response = await fetch("/api/status");
     const status = await response.json();
-    cloud.textContent = status.grok ? "Grok ready" : "Grok: key not set";
+    wisprReady = Boolean(status.wispr);
+    cloud.textContent = wisprReady
+      ? "Wispr Flow ready"
+      : status.grok
+        ? "Grok ready · Wispr off"
+        : "Wispr: key not set";
+    if (wisprReady) runWisprLoop();
   } catch {
-    cloud.textContent = "Grok: key not set";
+    wisprReady = false;
+    cloud.textContent = "Wispr: key not set";
   }
 }
 
@@ -753,3 +923,4 @@ pickVoice("ta");
 pickVoice("hi");
 pickVoice("ml");
 listen();
+ensureMic().catch(() => {});

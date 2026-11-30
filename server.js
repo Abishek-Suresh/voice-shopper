@@ -43,11 +43,13 @@ const types = {
 
 function speechStatus() {
   const grok = Boolean(process.env.XAI_API_KEY);
+  const wispr = Boolean(process.env.WISPR_API_KEY);
   return {
     provider: grok ? "grok" : "local",
+    wispr,
     sarvam: Boolean(process.env.SARVAM_API_KEY),
     grok,
-    message: grok ? "Grok ready" : "Grok: key not set",
+    message: wispr ? "Wispr Flow ready" : grok ? "Grok ready" : "Wispr: key not set",
   };
 }
 
@@ -55,6 +57,69 @@ function catalogBrief() {
   return catalog
     .map((item) => `${item.id}: ${item.aliases.slice(0, 8).join(", ")}`)
     .join("\n");
+}
+
+function catalogDictionary() {
+  const words = new Set();
+  for (const item of catalog) {
+    words.add(item.name);
+    for (const alias of item.aliases) {
+      const value = String(alias || "").trim();
+      if (value) words.add(value);
+    }
+  }
+  // Shopping phrases that help Flow recover Tamil / Hindi / Malayalam grocery speech.
+  for (const extra of [
+    "paal", "paal packet", "vengayam", "thakkali", "pyaaz", "doodh", "savala", "ulli",
+    "vaanganum", "venum", "kahan hai", "evide", "billil serthudunga", "aavin",
+  ]) words.add(extra);
+  return [...words].slice(0, 80);
+}
+
+function wisprLanguages(lang) {
+  const key = String(lang || "").toLowerCase();
+  // Tamil is not auto-detected by Flow — force it when the ear is Tamil.
+  if (key === "ta" || key === "ta-in" || key === "tamil") return ["ta"];
+  if (key === "hi" || key === "hi-in" || key === "hindi") return ["hi"];
+  if (key === "ml" || key === "ml-in" || key === "malayalam") return ["ml"];
+  if (key === "en" || key === "en-in" || key === "english") return ["en"];
+  // Auto: English + Hindi detect; Tamil/Malayalam need an explicit ear tap.
+  return ["en", "hi"];
+}
+
+async function transcribeWithWispr(audioBase64, lang) {
+  const key = process.env.WISPR_API_KEY;
+  if (!key) return { text: "", source: "none", language: "" };
+  const audio = String(audioBase64 || "").replace(/^data:audio\/\w+;base64,/, "").trim();
+  if (!audio) return { text: "", source: "wispr", language: "" };
+  const languages = wisprLanguages(lang);
+  const response = await fetch("https://platform-api.wisprflow.ai/api/v1/dash/api", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      audio,
+      language: languages,
+      context: {
+        app: { name: "Voice shopper", type: "ai" },
+        dictionary_context: catalogDictionary(),
+        content_text: "Supermarket voice shopper. Catalog items: onion, milk, banana, tomato, rice, bread, papaya. Shopper may speak Tamil, Hindi, Malayalam, or English.",
+        textbox_contents: { before_text: "", selected_text: "", after_text: "" },
+      },
+    }),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`wispr ${response.status}: ${detail.slice(0, 200)}`);
+  }
+  const payload = await response.json();
+  return {
+    text: String(payload.text || payload.transcript || "").trim(),
+    source: "wispr",
+    language: String(payload.detected_language || languages[0] || ""),
+  };
 }
 
 async function understand(text, stage, language, asked) {
@@ -233,6 +298,21 @@ const server = http.createServer((req, res) => {
       .then((body) => understand(body.text, body.stage, body.language, body.asked))
       .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
       .catch(() => send(res, 200, JSON.stringify({ text: "", source: "catalog" }), "application/json; charset=utf-8"));
+    return;
+  }
+
+  if (url.pathname === "/api/transcribe" && req.method === "POST") {
+    if (!process.env.WISPR_API_KEY) {
+      send(res, 503, JSON.stringify({ text: "", source: "none", error: "WISPR_API_KEY not set" }), "application/json; charset=utf-8");
+      return;
+    }
+    readJson(req)
+      .then((body) => transcribeWithWispr(body.audio, body.language || body.lang))
+      .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
+      .catch((error) => {
+        console.error(error);
+        send(res, 502, JSON.stringify({ text: "", source: "wispr", error: "transcribe failed" }), "application/json; charset=utf-8");
+      });
     return;
   }
 

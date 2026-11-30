@@ -47,7 +47,20 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 
 **This hackathon demo is intelligent without any secret key.** Understanding, intents, mishear recovery, bilingual replies, and catalog-honest place/stock/price all run locally in the browser and Node server. Judges and clones get the full shopping flow with an empty `.env`.
 
-To make the assistant **answer like ChatGPT, Gemini, or Grok** — free-form natural language, open-ended chat, creative suggestions beyond fixed intents — you would need a cloud LLM API key in `.env`, for example:
+### Optional Wispr Flow speech-to-text
+
+Chrome Web Speech struggles with Tamil / Malayalam. For Scaler × Wispr, set a Flow API key so the mic is transcribed by Wispr instead:
+
+```bash
+# Optional — better Tamil / Hindi / Malayalam listening
+WISPR_API_KEY=your_wispr_key_here
+```
+
+Tap **தமிழ் / हिंदी / മലയാളം / EN** in the header to force the ear language (Tamil must be selected explicitly in Flow). Catalog aliases are sent as `dictionary_context`. Without a key, Chrome ASR + local phonetic repair still runs.
+
+### Optional Grok generative answers
+
+To make the assistant **answer like ChatGPT, Gemini, or Grok** — free-form natural language beyond fixed intents — add:
 
 ```bash
 # Optional — not required for the hackathon demo
@@ -57,10 +70,11 @@ GROK_MODEL=grok-4.7
 
 | Mode | Needs `.env` key? | What you get |
 | --- | --- | --- |
-| **Local (default)** | No | Catalog-grounded shopping assistant; works offline from secrets |
-| **LLM-style (ChatGPT / Gemini / Grok)** | Yes — API key in `.env` | Generative replies; should still call the catalog for aisle, price, and stock so the model does not invent locations |
+| **Local (default)** | No | Catalog-grounded shopping + Chrome ASR |
+| **Wispr ear** | `WISPR_API_KEY` | Flow STT for regional speech; local intents unchanged |
+| **LLM-style (Grok)** | `XAI_API_KEY` | Generative replies; still ground aisle/price/stock in the catalog |
 
-**Do not commit real keys.** Keep `.env` gitignored. Ship `.env.example` with empty placeholders only. For Scaler × Wispr judging, leave keys unset so the local path stays the source of truth.
+**Do not commit real keys.** Keep `.env` gitignored. Ship `.env.example` with empty placeholders only.
 
 ## Catalog
 
