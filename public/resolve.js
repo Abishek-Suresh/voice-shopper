@@ -31,7 +31,7 @@ function languageOf(text) {
   if (/\b(savala|ulli|evide|entha|undu|malayalam|cherkku|cherkanam|aano|kappalanga|pappaya|vazhappazham|vazha)\b/.test(value)) {
     return "ml";
   }
-  if (/\b(paal|pal|pappaali|papaali|pappali|papali|thakkali|thakali|vengayam|arisi|vazhai|vaazhai|vazhaipazham|vaazhaipazham|naan|nerama|romba|roman|thedikittu|kedaiika|maatingithu|serkavum|serthudunga|serthunga|serthu|vidunga|venda|vendam|illa|illai|aam|ama|rendu|onnu|moonu|arai|billil|pannunga|podunga|enn|ethu|evlo|venum)\b/.test(value)) {
+  if (/\b(paal|pal|pall|paul|pool|pearl|parle|pol|pappaali|papaali|pappali|papali|thakkali|thakali|vengayam|arisi|vazhai|vaazhai|vazhaipazham|vaazhaipazham|naan|nerama|romba|roman|thedikittu|kedaiika|maatingithu|serkavum|serthudunga|serthunga|serthu|vidunga|venda|vendam|illa|illai|aam|ama|rendu|onnu|moonu|arai|billil|pannunga|podunga|enn|ethu|evlo|venum|venu|vaanganum|vanganum|wanganum|wantanum|vaanga|vanga)\b/.test(value)) {
     return "ta";
   }
   if (/\b(doodh|dudh|dhood|papita|papeeta|tamatar|tamater|pyaaz|pyaz|piyaz|chawal|chaval|kela|kele|kahan|kaha|chahiye|haan|han|nahi|nahin|mujhe|kripya|jod|jodo|kitna|kitni)\b/.test(value)) {
@@ -66,9 +66,17 @@ export function hear(text) {
     .replace(/\b(vazhai\s*pazham|vaazhai\s*pazham|vazhaipazham|vaazhaipazham)\b/g, "vazhai")
     .replace(/\bkele\b/g, "kela")
     .replace(/\b(breads?)\b/g, "bread")
+    // en-IN ASR turns Tamil "paal" into Paul / pool / pearl / pall.
+    .replace(/\b(paul|pool|pearl|parle|pall|pol|fall|pull)\b/g, "paal")
+    .replace(/\b(paal|pal|milk|doodh)\s*packets?\b/g, "paal")
+    .replace(/\bpackets?\s*(of\s*)?(paal|pal|milk|doodh)\b/g, "paal")
+    // Tamil "vaanganum / venum" shopping verbs — keep as cues, not product names.
+    .replace(/\b(vaanganum|vanganum|wanganum|wantanum|vaanga|vanga|venum|venu)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (/\b(kahan|kaha|hai|chahiye)\b/.test(value)) value = value.replace(/\bdude\b/g, "doodh");
+  // Bare "packet" after milk repair still means milk in this store.
+  if (/^packets?$/.test(value)) value = "paal";
   return value;
 }
 
@@ -437,6 +445,8 @@ const nonProductWords = new Set([
   "cheapest", "expensive", "cheaper", "costly", "best", "worst", "total", "grand",
   "over", "script", "alert", "undefined", "null", "none", "nada", "stock", "stocks",
   "louder", "softer", "volume", "aisle", "aisles", "map", "qr", "code",
+  "packet", "packets", "vaanganum", "vanganum", "wanganum", "wantanum", "vaanga", "vanga",
+  "venum", "venu", "want", "wanna", "needed", "need",
 ]);
 
 function contentWords(text) {

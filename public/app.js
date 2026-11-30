@@ -31,10 +31,39 @@ let queued = "";
 let speakTimer = 0;
 let speakGeneration = 0;
 let ignoreUntil = 0;
+let asrLangCode = "en-IN";
 const player = new Audio();
 const silentClip = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
 let armToken = 0;
 let listenCycles = 0;
+
+function asrLang() {
+  if (session.language === "hi") return "hi-IN";
+  if (session.language === "ml") return "ml-IN";
+  if (session.language === "ta") return "ta-IN";
+  return "en-IN";
+}
+
+/** Extra ASR guesses — en-IN often writes Tamil paal as Paul / pool / pearl. */
+function asrRepairCandidates(text) {
+  const base = String(text || "").trim();
+  if (!base) return [];
+  const out = [base];
+  const lower = base.toLowerCase();
+  const milkFixed = lower
+    .replace(/\b(paul|pool|pearl|parle|pall|pol|fall|pull)\b/g, "paal")
+    .replace(/\b(paal|pal|milk)\s*packets?\b/g, "paal packet")
+    .replace(/\bpackets?\s*(of\s*)?(paal|pal|milk)\b/g, "paal packet");
+  if (milkFixed !== lower) out.push(milkFixed);
+  if (/\bpacket\b/.test(lower) && !/\b(paal|pal|milk|doodh|dudh)\b/.test(milkFixed)) {
+    out.push(milkFixed.replace(/\bpackets?\b/, "paal packet"));
+  }
+  if (/\b(vaanganum|vanganum|wanganum|wantanum|venum)\b/.test(lower) && !/\b(paal|pal|milk|onion|vengayam)\b/.test(milkFixed)) {
+    // Tamil "… vaanganum" with a mangled item — try milk when packet is present.
+    if (/\bpacket\b/.test(lower)) out.push("paal");
+  }
+  return out;
+}
 
 function rupees(value) {
   return `₹${value}`;
@@ -593,13 +622,29 @@ function handleTranscript(transcript, alternatives = []) {
   pending = "";
   armPlayer();
   const stage = stageOf();
-  const picked = pickInterpretation([text, ...alternatives], stage);
+  const priorLang = session.language;
+  const candidates = [
+    text,
+    ...alternatives,
+    ...asrRepairCandidates(text),
+    ...alternatives.flatMap((alt) => asrRepairCandidates(alt)),
+  ];
+  const picked = pickInterpretation(candidates, stage);
   const result = resolveUtterance(picked.interpreted || text, session);
   lastAsked = result.en || "";
   showTurn(picked.heard || text, result);
   showPlace(result);
   renderBill();
   speak(result.say, result.en, session.language);
+  // Tamil/Hindi/Malayalam need a matching ASR model — recreate the recognizer on switch.
+  if (session.language !== priorLang && asrLang() !== asrLangCode) {
+    try {
+      recognition?.abort?.();
+    } catch {
+      /* ignore */
+    }
+    recognition = null;
+  }
 }
 
 function listen() {
@@ -610,7 +655,8 @@ function listen() {
     return;
   }
   if (speaking) return;
-  if (!recognition || listenCycles > 40) {
+  const wantedLang = asrLang();
+  if (!recognition || listenCycles > 40 || asrLangCode !== wantedLang) {
     try {
       recognition?.abort?.();
     } catch {
@@ -618,9 +664,10 @@ function listen() {
     }
     recognition = new Speech();
     listenCycles = 0;
+    asrLangCode = wantedLang;
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = "en-IN";
+    recognition.lang = wantedLang;
     recognition.maxAlternatives = 5;
     recognition.onresult = (event) => {
       let live = "";
@@ -671,11 +718,7 @@ function listen() {
   title.textContent = "Listening";
   document.body.classList.add("listening");
   document.body.classList.remove("speaking");
-  recognition.lang = session.language === "hi"
-    ? "hi-IN"
-    : session.language === "ml"
-      ? "ml-IN"
-      : "en-IN";
+  recognition.lang = asrLangCode;
   starting = false;
   try {
     recognition.start();

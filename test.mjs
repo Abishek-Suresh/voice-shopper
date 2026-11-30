@@ -301,4 +301,17 @@ assert.doesNotMatch(resolveUtterance("undefined", createSession()).en, /don't ha
 assert.doesNotMatch(resolveUtterance("start over", createSession()).en, /don't have over/i);
 assert.match(resolveUtterance("start over", createSession()).en, /Cleared the bill/i);
 
+// en-IN ASR often writes Tamil "paal" as Paul / pool / pearl.
+const paulPacket = createSession();
+const paulReply = resolveUtterance("Paul packet vaanganum", paulPacket);
+assert.equal(paulPacket.language, "ta");
+assert.equal(paulPacket.openParentId, "aavin");
+assert.match(paulReply.en, /variants|Aavin milk/i);
+assert.doesNotMatch(paulReply.en, /don't have/i);
+const pool = createSession();
+resolveUtterance("pool packet", pool);
+assert.equal(pool.openParentId, "aavin");
+assert.equal(pool.language, "ta");
+assert.match(resolveUtterance("Paal packet vaanganum", createSession()).en, /Aavin milk|variants/i);
+
 console.log("resolve checks passed");

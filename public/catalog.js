@@ -63,7 +63,10 @@ export const catalog = [
     id: "milk",
     parentId: null,
     name: "Milk",
-    aliases: ["paal", "pal", "பால்", "doodh", "dudh", "dhood", "दूध", "milk", "പാൽ"],
+    aliases: [
+      "paal", "pal", "pall", "paul", "paal packet", "milk packet", "packet milk",
+      "பால்", "பால் பேக்கெட்", "doodh", "dudh", "dhood", "दूध", "milk", "പാൽ", "പാൽ പായ്ക്കറ്റ്",
+    ],
     variant: null,
     section: "Dairy",
     aisle: "4",
