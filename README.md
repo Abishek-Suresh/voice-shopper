@@ -1,5 +1,7 @@
 # Voice shopper - A prototype built for Scalar x Wispr Hackathon - India runs on Voice
 
+# YOUTUBE DEMO LINK: https://youtu.be/PniZYXiYhOE [Requesting judges to see this instead of the submitted one]
+
 ## Overview
 
 Voice Shopper is a voice-first shopping assistant designed for large supermarkets and retail stores. It enables customers to interact with the application using natural speech to communicate their grocery shopping requirements.
