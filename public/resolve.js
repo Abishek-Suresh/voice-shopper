@@ -23,6 +23,10 @@ function languageOf(text) {
   const value = clean(text);
   if (/[\u0B80-\u0BFF]/.test(value)) return "ta";
   if (/[\u0900-\u097F]/.test(value)) return "hi";
+  // "aam kahan hai" is Hindi mango, not Tamil yes (aam/ஆம்).
+  if (/\b(kahan|kaha)\b/.test(value) && /\b(aam|pyaaz|pyaz|piyaz|doodh|dudh|papita|tamatar|tamater|kela|kele|chawal|chaval)\b/.test(value)) {
+    return "hi";
+  }
   if (/\b(paal|pal|pappaali|papaali|pappali|papali|thakkali|thakali|vengayam|arisi|vazhai|vaazhai|vazhaipazham|vaazhaipazham|naan|nerama|romba|roman|thedikittu|kedaiika|maatingithu|serkavum|serthudunga|serthunga|serthu|vidunga|venda|vendam|illa|illai|aam|ama|rendu|onnu|moonu|arai|billil|pannunga|podunga|enn|ethu|evlo|venum)\b/.test(value)) {
     return "ta";
   }
@@ -128,9 +132,11 @@ function findHits(text) {
     }
   }
   if (hits.length) return hits;
+  // Whole-token containment only — never "bread" inside "breadfruit".
+  const padded = ` ${folded} `;
   for (const row of aliasIndex) {
     if (row.alias.length < 4) continue;
-    if (folded.includes(row.alias)) push(row.item);
+    if (padded.includes(` ${row.alias} `)) push(row.item);
   }
   if (hits.length) return hits;
   for (const token of tokens) {
@@ -142,12 +148,16 @@ function findHits(text) {
       if (parts.length !== 1) continue;
       const alias = parts[0];
       if (alias.length < 4) continue;
-      if (Math.abs(alias.length - token.length) > 2) continue;
+      if (alias[0] !== token[0]) continue;
+      if (Math.abs(alias.length - token.length) > 1) continue;
       const distance = editDistance(token, alias);
       const soundDistance = editDistance(sound, softSound(alias));
-      const allowed = alias.length >= 6 ? 2 : 1;
+      // Substitution-only typos (same length, 1 edit) or exact softSound match.
+      // Blocks bandana→banana and panama→papaya while keeping papali-style folds.
+      const sameLengthTypo = token.length === alias.length && distance === 1;
+      const softExact = soundDistance === 0 && Math.abs(token.length - alias.length) <= 1;
       const score = Math.min(distance, soundDistance);
-      if (score <= allowed && (!best || score < best.distance)) {
+      if ((sameLengthTypo || softExact) && score <= 1 && (!best || score < best.distance)) {
         best = { item: row.item, distance: score };
       }
     }
@@ -370,15 +380,24 @@ function againLine(lang) {
 }
 
 function contentWords(text) {
-  return fold(text)
+  // Use clean() not fold() — fold() collapses "aam" → "am" and drops mango asks.
+  const skip = new Set([
+    ...fillers,
+    "kahan", "kaha", "where", "find", "have", "need", "want", "show", "get",
+    "hai", "he", "ho", "the", "for", "item", "items",
+  ]);
+  return clean(text)
     .split(" ")
-    .filter((word) => word.length >= 3 && !fillers.includes(word) && !/^\d+(?:\.\d+)?$/.test(word));
+    .filter((word) => word.length >= 3 && !skip.has(word) && !/^\d+(?:\.\d+)?$/.test(word));
 }
 
 function askedName(text) {
   const words = contentWords(text);
   if (!words.length) return "";
-  return words.sort((a, b) => b.length - a.length)[0];
+  const name = words.sort((a, b) => b.length - a.length)[0];
+  // Hindi mango is commonly "aam"; same latin letters as Tamil yes — only as a product name here.
+  if (name === "aam") return "mango";
+  return name;
 }
 
 function unknownItem(lang, name) {
@@ -676,24 +695,34 @@ function cancelLine(lang) {
 }
 
 export function detectIntent(raw, text, hits, session) {
-  // Intent phrases use clean text. Fold collapses letters like bill → bil and breaks matching.
+  // Intent phrases use the original utterance. hear() strips where/kahan and would hide find-asks.
+  const spoken = clean(raw);
   const normalized = clean(text || raw);
-  if (isCancel(normalized)) return { intent: "cancel", entities: {} };
-  if (isGreet(normalized) && !hits.length) return { intent: "greet", entities: {} };
-  if (isHelp(normalized)) return { intent: "help", entities: {} };
-  if (isBrowse(normalized)) return { intent: "browse", entities: { section: sectionOf(normalized) } };
-  if (isPayAsk(normalized)) return { intent: "pay", entities: {} };
-  if (isBillAsk(normalized)) return { intent: "bill", entities: {} };
-  if (hits.length && isPriceAsk(normalized)) return { intent: "price", entities: { items: hits } };
-  if (hits.length && isStockAsk(normalized)) return { intent: "stock", entities: { items: hits } };
+  if (isCancel(spoken) || isCancel(normalized)) return { intent: "cancel", entities: {} };
+  if ((isGreet(spoken) || isGreet(normalized)) && !hits.length) return { intent: "greet", entities: {} };
+  if (isHelp(spoken) || isHelp(normalized)) return { intent: "help", entities: {} };
+  if (isBrowse(spoken) || isBrowse(normalized)) {
+    return { intent: "browse", entities: { section: sectionOf(spoken) || sectionOf(normalized) } };
+  }
+  if (isPayAsk(spoken) || isPayAsk(normalized)) return { intent: "pay", entities: {} };
+  if (isBillAsk(spoken) || isBillAsk(normalized)) return { intent: "bill", entities: {} };
+  if (hits.length && (isPriceAsk(spoken) || isPriceAsk(normalized))) {
+    return { intent: "price", entities: { items: hits } };
+  }
+  if (hits.length && (isStockAsk(spoken) || isStockAsk(normalized))) {
+    return { intent: "stock", entities: { items: hits } };
+  }
   if (hits.length) return { intent: "find", entities: { items: hits } };
-  if (isPriceAsk(normalized) || isStockAsk(normalized) || isFindAsk(normalized)) {
-    return { intent: "unknown_item", entities: { name: askedName(text) } };
+  if (isPriceAsk(spoken) || isStockAsk(spoken) || isFindAsk(spoken)
+    || isPriceAsk(normalized) || isStockAsk(normalized) || isFindAsk(normalized)) {
+    return { intent: "unknown_item", entities: { name: askedName(text) || askedName(raw) || "" } };
   }
   if (session?.pending && (isYes(text) || isNo(text) || spokenAmount(text) != null)) {
     return { intent: "pending_answer", entities: {} };
   }
-  if (contentWords(text).length) return { intent: "unknown_item", entities: { name: askedName(text) } };
+  if (contentWords(text).length || contentWords(raw).length) {
+    return { intent: "unknown_item", entities: { name: askedName(text) || askedName(raw) || "" } };
+  }
   return { intent: "clarify", entities: {} };
 }
 
@@ -814,10 +843,14 @@ function mapHits(hits) {
 export function resolveUtterance(raw, session) {
   const text = hear(raw);
   const detected = languageOf(raw);
-  const shortAnswer = /^(yes|yeah|yep|ok|okay|no|nope|haan|han|aam|ama|seri|sari|venda|vendam|illa|nahi|nahin|\d+(?:\.\d+)?(?:\s*(?:kg|kilo|litre|liter|l|pack))?)$/i.test(clean(raw))
+  const looking = isFindAsk(clean(raw)) || isPriceAsk(clean(raw)) || isStockAsk(clean(raw));
+  // Never treat "aam kahan hai" / "where is X" as a bill yes.
+  const shortAnswer = !looking && (
+    /^(yes|yeah|yep|ok|okay|no|nope|haan|han|aam|ama|seri|sari|venda|vendam|illa|nahi|nahin|\d+(?:\.\d+)?(?:\s*(?:kg|kilo|litre|liter|l|pack))?)$/i.test(clean(raw))
     || spokenAmount(text) != null
     || isYes(text)
-    || isNo(text);
+    || isNo(text)
+  );
   // Once the shopper has used Tamil or Hindi, keep bilingual replies even if later answers are English-only.
   if (detected === "ta" || detected === "hi") {
     session.language = detected;
@@ -833,13 +866,10 @@ export function resolveUtterance(raw, session) {
   const intent = detectIntent(raw, text || raw, hits, session);
 
   if (session.pending?.stage === "qty" || session.pending?.stage === "bill") {
-    if (intent.intent === "pending_answer" || shortAnswer || isYes(text) || isNo(text) || spokenAmount(text) != null) {
+    if (["browse", "help", "greet", "bill", "pay", "cancel", "find", "unknown_item"].includes(intent.intent)) {
+      session.pending = null;
+    } else if (intent.intent === "pending_answer" || shortAnswer || (!looking && (isYes(text) || isNo(text))) || spokenAmount(text) != null) {
       return answerPending(session, text, lang);
-    }
-    if (["browse", "help", "greet", "bill", "pay", "cancel"].includes(intent.intent)) {
-      session.pending = null;
-    } else if (intent.intent === "find") {
-      session.pending = null;
     } else {
       return answerPending(session, text, lang);
     }

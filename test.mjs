@@ -133,6 +133,20 @@ assert.doesNotMatch(mango.en, /onion|tomato|banana|milk|rice|bread/i);
 assert.equal(mango.location, null);
 assert.equal(mango.added, null);
 
+const hindiMangoSession = createSession();
+const hindiMango = resolveUtterance("aam kahan hai", hindiMangoSession);
+assert.match(hindiMango.en, /don't have mango/i);
+assert.equal(hindiMango.location, null);
+assert.equal(hindiMango.added, null);
+assert.equal(hindiMangoSession.language, "hi");
+assert.match(hindiMango.say, /[\u0900-\u097F]/);
+
+assert.equal(resolveUtterance("breadfruit", createSession()).location, null);
+assert.match(resolveUtterance("breadfruit", createSession()).en, /don't have/i);
+assert.equal(resolveUtterance("bandana", createSession()).location, null);
+assert.equal(resolveUtterance("panama", createSession()).location, null);
+assert.equal(resolveUtterance("breadboard", createSession()).location, null);
+
 const browse = resolveUtterance("what else do you have in store", createSession());
 assert.match(browse.en, /In this store we have/i);
 assert.match(browse.en, /Banana/);
