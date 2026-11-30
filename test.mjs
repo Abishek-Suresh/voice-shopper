@@ -166,6 +166,13 @@ assert.equal(availableHi.language, "hi");
 assert.ok(availableHiReply.shelf?.length >= 4);
 assert.match(availableHiReply.say, /[\u0900-\u097F]/);
 
+const availableTaRoman = createSession();
+const availableTaReply = resolveUtterance("Enna Enna items irukku shop la", availableTaRoman);
+assert.equal(availableTaRoman.language, "ta");
+assert.ok(availableTaReply.shelf?.length >= 4);
+assert.match(availableTaReply.say, /[\u0B80-\u0BFF]/);
+assert.match(availableTaReply.en, /In this store we have/i);
+
 const help = resolveUtterance("help", createSession());
 assert.match(help.en, /item|what is in the store/i);
 assert.match(help.en, /onion|vengayam|pyaaz/i);

@@ -1,4 +1,4 @@
-import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance } from "./resolve.js";
+import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf } from "./resolve.js";
 import { qrSvg } from "./qr.js";
 
 const session = createSession();
@@ -878,6 +878,12 @@ async function handleTranscript(transcript, alternatives = []) {
   armPlayer();
   const stage = stageOf();
   const priorLang = session.language;
+  // Lock regional language from the shopper's raw words (romanized Tamil etc.)
+  // before Gemini rewrites the line into English catalog commands.
+  const heardLang = languageOf(text);
+  if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
+    session.language = heardLang;
+  }
   try {
     const candidates = [
       text,
@@ -893,11 +899,17 @@ async function handleTranscript(transcript, alternatives = []) {
 
     if (needsGrokAssist(score, result, text)) {
       restoreSession(before);
+      if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
+        session.language = heardLang;
+      }
       step.textContent = "Thinking…";
       const assist = await askGrok(text, stage);
       if (assist?.text) {
         const grokInterpreted = normalizeUtterance(assist.text, stage) || assist.text;
         const trial = snapshotSession();
+        if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
+          session.language = heardLang;
+        }
         const grokResult = resolveUtterance(grokInterpreted, session);
         const grokScore = scoreResult(grokResult, stage);
         if (grokScore >= score) {
@@ -905,16 +917,22 @@ async function handleTranscript(transcript, alternatives = []) {
           interpreted = grokInterpreted;
           result = grokResult;
           score = grokScore;
-          if (assist.language && !["ta", "hi", "ml"].includes(session.language)) {
-            // Language usually set inside resolve; hint only when still English.
-          }
         } else {
           restoreSession(trial);
+          if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
+            session.language = heardLang;
+          }
           result = resolveUtterance(interpreted, session);
         }
       } else {
+        if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
+          session.language = heardLang;
+        }
         result = resolveUtterance(interpreted, session);
       }
+    }
+    if (heardLang === "ta" || heardLang === "hi" || heardLang === "ml") {
+      session.language = heardLang;
     }
 
     lastAsked = result.en || "";

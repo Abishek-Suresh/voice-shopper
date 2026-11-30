@@ -19,7 +19,7 @@ function clean(text) {
     .trim();
 }
 
-function languageOf(text) {
+export function languageOf(text) {
   const value = clean(text);
   if (/[\u0D00-\u0D7F]/.test(value)) return "ml";
   if (/[\u0B80-\u0BFF]/.test(value)) return "ta";
@@ -28,13 +28,16 @@ function languageOf(text) {
   if (/\b(kahan|kaha)\b/.test(value) && /\b(aam|pyaaz|pyaz|piyaz|doodh|dudh|papita|tamatar|tamater|kela|kele|chawal|chaval)\b/.test(value)) {
     return "hi";
   }
-  if (/\b(savala|ulli|evide|entha|undu|malayalam|cherkku|cherkanam|aano|kappalanga|pappaya|vazhappazham|vazha)\b/.test(value)) {
+  if (/\b(savala|ulli|evide|entha|enthu|undu|undo|malayalam|cherkku|cherkanam|aano|kappalanga|pappaya|vazhappazham|vazha)\b/.test(value)) {
     return "ml";
   }
-  if (/\b(paal|pal|pall|paul|pool|pearl|parle|pol|pappaali|papaali|pappali|papali|thakkali|thakali|vengayam|arisi|vazhai|vaazhai|vazhaipazham|vaazhaipazham|naan|nerama|romba|roman|thedikittu|kedaiika|maatingithu|serkavum|serthudunga|serthunga|serthu|vidunga|venda|vendam|illa|illai|aam|ama|rendu|onnu|moonu|arai|billil|pannunga|podunga|enn|ethu|evlo|venum|venu|vaanganum|vanganum|wanganum|wantanum|vaanga|vanga)\b/.test(value)) {
+  // Romanized Tamil cues — include enna/irukku/shop la (ASR never writes Tamil script).
+  if (/\b(paal|pal|pall|paul|pool|pearl|parle|pol|pappaali|papaali|pappali|papali|thakkali|thakali|vengayam|arisi|vazhai|vaazhai|vazhaipazham|vaazhaipazham|naan|nerama|romba|roman|thedikittu|kedaiika|maatingithu|serkavum|serthudunga|serthunga|serthu|vidunga|venda|vendam|illa|illai|aam|ama|rendu|onnu|moonu|arai|billil|pannunga|podunga|enn|enna|ethu|evlo|iruku|irukku|irukka|irukarthu|venum|venu|vaanganum|vanganum|wanganum|wantanum|vaanga|vanga|kadai|kadaiyil|kadaila)\b/.test(value)
+    || /\b(shop|store|kadai)\s*la\b/.test(value)
+    || /\benna\s+enna\b/.test(value)) {
     return "ta";
   }
-  if (/\b(doodh|dudh|dhood|papita|papeeta|tamatar|tamater|pyaaz|pyaz|piyaz|chawal|chaval|kela|kele|kahan|kaha|chahiye|haan|han|nahi|nahin|mujhe|kripya|jod|jodo|kitna|kitni)\b/.test(value)) {
+  if (/\b(doodh|dudh|dhood|papita|papeeta|tamatar|tamater|pyaaz|pyaz|piyaz|chawal|chaval|kela|kele|kahan|kaha|chahiye|haan|han|nahi|nahin|mujhe|kripya|jod|jodo|kitna|kitni|dukaan)\b/.test(value)) {
     return "hi";
   }
   return "en";
@@ -637,9 +640,14 @@ function isBrowse(text) {
     /\bkya (sab )?(available|hai)\b/,
     /\bdukaan mein (kya|kya kya)\b/,
     /\baukath\b/,
-    /\benna (enna )?(iruku|irukku|irukarthu|irukku|available)\b/,
+    // "Enna Enna items irukku shop la" and close romanized Tamil browses.
+    /\benna(\s+enna)?\b.*\b(iruku|irukku|irukka|irukarthu|available|items?|products?)\b/,
+    /\b(iruku|irukku|irukka)\b.*\b(shop|store|kadai)\b/,
+    /\b(shop|store|kadai)\s*la\b.*\b(enna|iruku|irukku|ethu)\b/,
+    /\benna(\s+enna)?\b.*\b(shop|store|kadai)\s*la\b/,
     /\bkadai(yil|la)? enna\b/,
     /\bstore la enna\b/,
+    /\bshop la enna\b/,
     /\bkadaiyil (enna|ethu)\b/,
     /\bmenu (enna|kya)\b/,
     /\bentha\b.*\bundu\b/,
