@@ -40,7 +40,7 @@ function rupees(value) {
   return `₹${value}`;
 }
 
-const languageName = { ta: "Tamil", hi: "Hindi", en: "English" };
+const languageName = { ta: "Tamil", hi: "Hindi", ml: "Malayalam", en: "English" };
 
 function renderBill() {
   empty.classList.toggle("hidden", session.bill.length > 0);
@@ -121,7 +121,7 @@ function showPlace(result) {
 function showTurn(text, result) {
   heard.textContent = text;
   interim.textContent = "";
-  const regional = session.language === "ta" || session.language === "hi";
+  const regional = session.language === "ta" || session.language === "hi" || session.language === "ml";
   replyLang.textContent = languageName[session.language] || "English";
   reply.textContent = regional ? result.say : (result.en || result.say);
   replyEn.textContent = result.en;
@@ -153,18 +153,121 @@ function showTurn(text, result) {
   }
 }
 
+// Lock one browser voice per language for the whole page session.
+const lockedVoices = { ta: null, hi: null, ml: null, en: null };
+// Stick to neural or browser per language so the voice does not flip mid-trip.
+const speakPath = { ta: null, hi: null, ml: null, en: null };
+
+function voiceKey(lang) {
+  if (lang === "hi") return "hi";
+  if (lang === "ta") return "ta";
+  if (lang === "ml") return "ml";
+  return "en";
+}
+
+function voiceNaturalScore(voice) {
+  const name = `${voice.name} ${voice.lang}`;
+  let score = 0;
+  if (/neural|natural|premium|enhanced|online|google/i.test(name)) score += 60;
+  if (/siri|Samantha|Karen|Moira|Veena|Lekha|Kyoko/i.test(name)) score += 40;
+  if (/compact|eloquence|espeak|robot|microsoft.*desktop/i.test(name)) score -= 100;
+  if (voice.localService && /compact|eloquence/i.test(name)) score -= 40;
+  return score;
+}
+
 function pickVoice(lang) {
+  const key = voiceKey(lang);
   const voices = window.speechSynthesis?.getVoices?.() || [];
-  const preferred = {
-    ta: [/pallavi/i, /tamil/i, /^ta(-|_)/i],
-    hi: [/swara/i, /hindi/i, /^hi(-|_)/i],
-    en: [/neerja/i, /en-IN/i, /india/i, /^en(-|_)/i],
-  }[lang] || [/neerja/i, /^en(-|_)/i];
-  for (const match of preferred) {
-    const hit = voices.find((voice) => match.test(voice.name) || match.test(voice.lang));
-    if (hit) return hit;
+  if (lockedVoices[key]) {
+    const still = voices.find((voice) => voice.voiceURI === lockedVoices[key]);
+    if (still) return still;
+    lockedVoices[key] = null;
   }
-  return null;
+  const preferred = {
+    ta: [
+      /pallavi/i,
+      /google\s*தமிழ்/i,
+      /google\s*tamil/i,
+      /lekha/i,
+      /^ta(-|_)/i,
+    ],
+    hi: [
+      /swara/i,
+      /google\s*हिन्दी/i,
+      /google\s*hindi/i,
+      /lekha/i,
+      /^hi(-|_)/i,
+    ],
+    ml: [
+      /sobhana/i,
+      /midhun/i,
+      /google\s*മലയാളം/i,
+      /google\s*malayalam/i,
+      /^ml(-|_)/i,
+    ],
+    en: [
+      /neerja/i,
+      /google\s*us\s*english/i,
+      /google\s*uk\s*english/i,
+      /samantha/i,
+      /karen/i,
+      /moira/i,
+      /heera/i,
+      /veena/i,
+      /en-IN/i,
+      /english \(india\)/i,
+    ],
+  }[key];
+  let hit = null;
+  for (const match of preferred) {
+    const candidates = voices
+      .filter((voice) => match.test(voice.name) || match.test(voice.lang))
+      .sort((a, b) => voiceNaturalScore(b) - voiceNaturalScore(a));
+    hit = candidates[0] || null;
+    if (hit && voiceNaturalScore(hit) >= -20) break;
+    hit = null;
+  }
+  if (!hit) {
+    const langPrefix = key === "hi" ? /^hi/i : key === "ta" ? /^ta/i : key === "ml" ? /^ml/i : /^en/i;
+    hit = voices
+      .filter((voice) => langPrefix.test(voice.lang))
+      .sort((a, b) => voiceNaturalScore(b) - voiceNaturalScore(a))[0] || null;
+  }
+  if (hit) lockedVoices[key] = hit.voiceURI;
+  return hit;
+}
+
+/** Make punctuation speakable: space after stops, real sentence breaks. */
+function prepSpeechText(text) {
+  return String(text || "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([.!?।])\s*/g, "$1 ")
+    .replace(/\s*([,;:])\s*/g, "$1 ")
+    .replace(/\s*([-–—])\s*/g, " $1 ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([.!?।])/g, "$1")
+    .trim();
+}
+
+/** Split into short spoken chunks so full stops get a real pause. */
+function speechChunks(text) {
+  const prepared = prepSpeechText(text);
+  if (!prepared) return [];
+  const parts = prepared
+    .split(/(?<=[.!?।])\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) {
+    return prepared
+      .split(/(?<=[,;:，、])\s+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+  return parts;
+}
+
+function pause(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function stopAudio() {
@@ -236,29 +339,53 @@ function playUrl(url) {
   });
 }
 
-function speakBrowser(text, lang, onDone) {
+function speakBrowserChunk(text, lang) {
+  return new Promise((resolve) => {
+    const synth = window.speechSynthesis;
+    if (!text || !synth) {
+      resolve();
+      return;
+    }
+    synth.resume?.();
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voice = pickVoice(lang);
+    const key = voiceKey(lang);
+    utterance.lang = voice?.lang
+      || (key === "hi" ? "hi-IN" : key === "ta" ? "ta-IN" : key === "ml" ? "ml-IN" : "en-IN");
+    if (voice) utterance.voice = voice;
+    utterance.pitch = 1;
+    // Slightly slower reads sound less robotic and honour pauses better.
+    utterance.rate = key === "en" ? 0.92 : 0.88;
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(watch);
+      resolve();
+    };
+    const watch = setTimeout(done, Math.min(14000, Math.max(2500, text.length * 95)));
+    utterance.onend = done;
+    utterance.onerror = done;
+    synth.speak(utterance);
+  });
+}
+
+async function speakBrowser(text, lang, onDone) {
   const synth = window.speechSynthesis;
   if (!text || !synth) {
     onDone();
     return;
   }
   synth.cancel();
-  synth.resume?.();
-  const utterance = new SpeechSynthesisUtterance(text);
-  const voice = pickVoice(lang);
-  utterance.lang = voice?.lang || (lang === "hi" ? "hi-IN" : lang === "ta" ? "ta-IN" : "en-IN");
-  if (voice) utterance.voice = voice;
-  let settled = false;
-  const done = () => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(watch);
-    onDone();
-  };
-  const watch = setTimeout(done, Math.min(16000, Math.max(3000, text.length * 90)));
-  utterance.onend = done;
-  utterance.onerror = done;
-  synth.speak(utterance);
+  const chunks = speechChunks(text);
+  for (let i = 0; i < chunks.length; i += 1) {
+    await speakBrowserChunk(chunks[i], lang);
+    if (i < chunks.length - 1) {
+      const end = chunks[i].slice(-1);
+      await pause(/[.!?।]/.test(end) ? 420 : 220);
+    }
+  }
+  onDone();
 }
 
 async function fetchClip(text, lang) {
@@ -292,17 +419,34 @@ function speak(say, en, lang) {
   const generation = ++speakGeneration;
   speakTimer = setTimeout(() => endTurn(generation), 60000);
   const lines = lang === "en"
-    ? [{ text: en || say, lang: "en" }]
-    : [{ text: say, lang }].concat(en && en !== say ? [{ text: en, lang: "en" }] : []);
+    ? [{ text: prepSpeechText(en || say), lang: "en" }]
+    : [{ text: prepSpeechText(say), lang }]
+      .concat(en && en !== say ? [{ text: prepSpeechText(en), lang: "en" }] : []);
   const run = async () => {
-    const clips = await Promise.all(lines.map((line) => fetchClip(line.text, line.lang)));
+    // Prefer neural (more human). Expand each line into sentence chunks for full-stop pauses.
+    const jobs = [];
+    for (const line of lines) {
+      const chunks = speechChunks(line.text);
+      const pieces = chunks.length ? chunks : [line.text];
+      for (const piece of pieces) {
+        jobs.push({ text: piece, lang: line.lang, pauseAfter: /[.!?।]/.test(piece.slice(-1)) ? 450 : 240 });
+      }
+      // Extra beat between regional reply and English translation.
+      if (jobs.length) jobs[jobs.length - 1].pauseAfter = Math.max(jobs[jobs.length - 1].pauseAfter, 500);
+    }
+    const clips = await Promise.all(jobs.map(async (job) => {
+      const key = voiceKey(job.lang);
+      if (speakPath[key] === "browser") return null;
+      return fetchClip(job.text, job.lang);
+    }));
     if (speakGeneration !== generation) {
       for (const url of clips) if (url) URL.revokeObjectURL(url);
       return;
     }
-    for (let i = 0; i < lines.length; i += 1) {
+    for (let i = 0; i < jobs.length; i += 1) {
       if (speakGeneration !== generation) break;
-      const line = lines[i];
+      const job = jobs[i];
+      const key = voiceKey(job.lang);
       const url = clips[i];
       let played = false;
       if (url) {
@@ -310,9 +454,13 @@ function speak(say, en, lang) {
         URL.revokeObjectURL(url);
         clips[i] = null;
       }
-      if (!played) {
-        await new Promise((resolve) => speakBrowser(line.text, line.lang, resolve));
+      if (played) {
+        speakPath[key] = "neural";
+      } else {
+        speakPath[key] = "browser";
+        await new Promise((resolve) => speakBrowser(job.text, job.lang, resolve));
       }
+      if (i < jobs.length - 1) await pause(job.pauseAfter || 300);
     }
     for (const url of clips) if (url) URL.revokeObjectURL(url);
     endTurn(generation);
@@ -482,7 +630,11 @@ function listen() {
   title.textContent = "Listening";
   document.body.classList.add("listening");
   document.body.classList.remove("speaking");
-  recognition.lang = session.language === "hi" ? "hi-IN" : "en-IN";
+  recognition.lang = session.language === "hi"
+    ? "hi-IN"
+    : session.language === "ml"
+      ? "ml-IN"
+      : "en-IN";
   starting = false;
   try {
     recognition.start();
@@ -504,5 +656,16 @@ async function loadStatus() {
 
 loadStatus();
 window.speechSynthesis?.getVoices?.();
-window.speechSynthesis?.addEventListener?.("voiceschanged", () => window.speechSynthesis.getVoices());
+window.speechSynthesis?.addEventListener?.("voiceschanged", () => {
+  window.speechSynthesis.getVoices();
+  // Re-resolve locked URIs only; do not pick a new voice family mid-session.
+  for (const key of Object.keys(lockedVoices)) {
+    if (!lockedVoices[key]) pickVoice(key);
+  }
+});
+// Prefetch and lock voices as soon as the browser exposes them.
+pickVoice("en");
+pickVoice("ta");
+pickVoice("hi");
+pickVoice("ml");
 listen();

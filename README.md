@@ -6,7 +6,7 @@ Voice Shopper is a voice-first shopping assistant designed for large supermarket
 
 The application connects to a backend product catalog, which acts as the single source of truth for product information, stock availability, pricing, and exact in-store locations, including sections and aisles.
 
-Customers can communicate in English, Tamil, or Hindi, including mixed-language conversations. English speech gets an English-only reply. Tamil or Hindi speech gets that regional language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
+Customers can communicate in English, Tamil, Hindi, or Malayalam, including mixed-language conversations. English speech gets an English-only reply. Tamil, Hindi, or Malayalam speech gets that regional language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
 
 Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A store map highlights the spoken aisle, and a UPI QR code appears for the bill total.
 
@@ -32,7 +32,7 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 ## Core functionality
 
 - **Automatic Voice Recognition** : Speech recognition starts automatically when the application opens and resumes listening after every assistant response. No manual microphone or talk button is required.
-- **Multilingual Communication** : Supports English, Tamil, and Hindi, including mixed-language conversations. Regional replies stay bilingual after Tamil or Hindi is used.
+- **Multilingual Communication** : Supports English, Tamil, Hindi, and Malayalam, including mixed-language conversations. Regional replies stay bilingual after a regional language is used.
 - **Product Location Tracking** : When a requested product is in stock, the assistant provides its exact location using catalog information, including the store section, aisle, side, and position. The store map highlights that aisle.
 - **Store Browse** : Customers can ask what else is in the store and get a short catalog summary.
 - **Real-Time Stock Availability** : If a product is out of stock, the assistant informs the customer accordingly. It does not provide a location, request a quantity, or add the unavailable product to the bill.

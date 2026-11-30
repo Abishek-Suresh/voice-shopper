@@ -154,7 +154,35 @@ assert.match(browse.en, /Onion/);
 assert.doesNotMatch(browse.en, /don't have what/i);
 
 const help = resolveUtterance("help", createSession());
-assert.match(help.en, /Say an item|what is in the store/i);
+assert.match(help.en, /item|what is in the store/i);
+assert.match(help.en, /onion|vengayam|pyaaz/i);
+
+const hindiGuide = createSession();
+const hindiGuideReply = resolveUtterance("hindi", hindiGuide);
+assert.doesNotMatch(hindiGuideReply.en, /don't have hindi/i);
+assert.match(hindiGuideReply.en, /Speak an item|grocery|pyaaz|onion/i);
+assert.equal(hindiGuide.language, "hi");
+assert.match(hindiGuideReply.say, /[\u0900-\u097F]/);
+
+const tamilGuide = createSession();
+const tamilGuideReply = resolveUtterance("speak tamil", tamilGuide);
+assert.doesNotMatch(tamilGuideReply.en, /don't have tamil/i);
+assert.equal(tamilGuide.language, "ta");
+assert.match(tamilGuideReply.say, /[\u0B80-\u0BFF]/);
+
+const englishGuide = resolveUtterance("can you speak hindi", createSession());
+assert.doesNotMatch(englishGuide.en, /don't have/i);
+assert.match(englishGuide.en, /UPI|aisle|item/i);
+
+const tamilScriptGuide = createSession();
+const tamilScriptReply = resolveUtterance("தமிழில் பேசு", tamilScriptGuide);
+assert.doesNotMatch(tamilScriptReply.en, /don't have/i);
+assert.equal(tamilScriptGuide.language, "ta");
+
+const hindiScriptGuide = createSession();
+const hindiScriptReply = resolveUtterance("मुझे हिंदी में बताओ", hindiScriptGuide);
+assert.doesNotMatch(hindiScriptReply.en, /don't have/i);
+assert.equal(hindiScriptGuide.language, "hi");
 
 const price = resolveUtterance("how much is onion", createSession());
 assert.match(price.en, /40 rupees/i);
@@ -175,7 +203,19 @@ assert.match(bill.en, /40/);
 assert.equal(detectIntent("what else do you have in store", "what else do you have in store", [], createSession()).intent, "browse");
 
 const emptyAsk = resolveUtterance("please", createSession());
-assert.match(emptyAsk.en, /again/i);
+assert.match(emptyAsk.en, /again|didn't catch|grocery item/i);
+
+const mishearTranslate = resolveUtterance("translate", createSession());
+assert.doesNotMatch(mishearTranslate.en, /don't have translate/i);
+assert.match(mishearTranslate.en, /didn't catch|grocery item|onion|milk/i);
+
+const mishearElse = resolveUtterance("else", createSession());
+assert.doesNotMatch(mishearElse.en, /don't have else/i);
+assert.match(mishearElse.en, /In this store we have|didn't catch|grocery/i);
+
+const mishearThanks = resolveUtterance("thank you", createSession());
+assert.doesNotMatch(mishearThanks.en, /don't have/i);
+assert.match(mishearThanks.en, /No problem|grocery item|onion/i);
 
 const englishOnion = resolveUtterance("where is the onion", createSession());
 assert.equal(englishOnion.location.id, "onion");
@@ -196,6 +236,28 @@ assert.match(vazhai.say, /வாழை/);
 const kela = resolveUtterance("kela kahan hai", createSession());
 assert.equal(kela.location.id, "banana");
 assert.match(kela.say, /केला/);
+
+const malayalam = createSession();
+const savala = resolveUtterance("savala evide", malayalam);
+assert.equal(malayalam.language, "ml");
+assert.equal(savala.location.id, "onion");
+assert.match(savala.say, /[\u0D00-\u0D7F]/);
+assert.match(savala.en, /Onion|aisle 1/i);
+const mlQty = resolveUtterance("randu kilo", malayalam);
+assert.match(mlQty.en, /Add it to the bill/);
+assert.match(mlQty.say, /[\u0D00-\u0D7F]/);
+const mlYes = resolveUtterance("aano", malayalam);
+assert.equal(mlYes.added.id, "onion");
+assert.equal(malayalam.bill[0].total, 80);
+
+const mlScript = resolveUtterance("സവാള", createSession());
+assert.equal(mlScript.location.id, "onion");
+assert.match(mlScript.say, /[\u0D00-\u0D7F]/);
+
+const mlGuide = createSession();
+const mlGuideReply = resolveUtterance("malayalam", mlGuide);
+assert.equal(mlGuide.language, "ml");
+assert.doesNotMatch(mlGuideReply.en, /don't have malayalam/i);
 
 const pay = upiLink(80);
 assert.match(pay, /am=80(&|$)/);

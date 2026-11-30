@@ -106,16 +106,28 @@ async function understand(text, stage, language, asked) {
 function neuralVoice(lang) {
   if (lang === "hi") return "hi-IN-SwaraNeural";
   if (lang === "ta") return "ta-IN-PallaviNeural";
+  if (lang === "ml") return "ml-IN-SobhanaNeural";
   if (lang === "en") return "en-IN-NeerjaNeural";
   return "";
 }
 
+function prepSpeechText(text) {
+  return String(text || "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([.!?।])\s*/g, "$1 ")
+    .replace(/\s*([,;:])\s*/g, "$1 ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([.!?।])/g, "$1")
+    .trim();
+}
+
 function synthesizeOnce(text, voice) {
   const file = path.join(os.tmpdir(), `voice-shopper-${randomUUID()}.mp3`);
+  // Slightly slower + soft pitch reads more naturally than default robotic pace.
   const script = [
     "import asyncio, edge_tts, sys",
     "async def main():",
-    "    await edge_tts.Communicate(sys.argv[1], sys.argv[2]).save(sys.argv[3])",
+    "    await edge_tts.Communicate(sys.argv[1], sys.argv[2], rate='-8%', pitch='+0Hz').save(sys.argv[3])",
     "asyncio.run(main())",
   ].join("\n");
   return new Promise((resolve, reject) => {
@@ -142,7 +154,7 @@ function synthesizeOnce(text, voice) {
 
 async function synthesize(text, lang) {
   const voice = neuralVoice(lang);
-  const spoken = String(text || "").trim().slice(0, 500);
+  const spoken = prepSpeechText(text).slice(0, 500);
   if (!voice || !spoken) return Promise.reject(new Error("no voice"));
   try {
     return await synthesizeOnce(spoken, voice);
