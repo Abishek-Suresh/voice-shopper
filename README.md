@@ -8,7 +8,7 @@ The application connects to a backend product catalog, which acts as the single 
 
 Customers can communicate in English, Tamil, or Hindi, including mixed-language conversations. English speech gets an English-only reply. Tamil or Hindi speech gets that regional language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
 
-Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A store map highlights the spoken aisle, and a UPI code appears for the bill total.
+Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A store map highlights the spoken aisle, and a UPI QR code appears for the bill total.
 
 It starts and runs with no API key. Understanding, intents, and messy-speech recovery run locally, so a judge clone behaves the same as a developer machine. The UI shows whether an optional Grok key is set.
 
