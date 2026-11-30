@@ -10,7 +10,7 @@ Customers can communicate in English, Tamil, Hindi, or Malayalam, including mixe
 
 Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A store map highlights the spoken aisle, and a UPI QR code appears for the bill total.
 
-It starts and runs with no API key. Understanding, intents, and messy-speech recovery run locally, so a judge clone behaves the same as a developer machine. The UI shows whether an optional Grok key is set.
+It starts and runs with no API key. Understanding, intents, and messy-speech recovery run locally, so a judge clone behaves the same as a developer machine. The UI shows whether optional Gemini / Grok assist is ready.
 
 ## Who it is for
 
@@ -41,7 +41,7 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 - **Payment** : The bill shows a UPI code for the total so the customer can scan to pay.
 - **Product Variants** : For products with multiple varieties, such as milk and tomatoes, the assistant asks the customer to specify their preferred variant before providing its location.
 - **Multiple Product Handling** : Customers can communicate their entire grocery list in a single interaction. The application processes each item sequentially, handling product availability, location, quantity, and bill confirmation individually.
-- **Local Intent Understanding** : Browse, find, price, stock, bill, pay, help, greet, and cancel intents are handled locally from the catalog. No secret key is required for this intelligence. The UI still reports whether an optional Grok key is present.
+- **Local Intent Understanding** : Browse, find, price, stock, bill, pay, help, greet, and cancel intents are handled locally from the catalog. No secret key is required for this intelligence. The UI still reports whether optional Gemini / Grok assist is ready.
 
 ## Intelligence (local vs ChatGPT-style)
 
@@ -58,21 +58,30 @@ WISPR_API_KEY=your_wispr_key_here
 
 Tap **தமிழ் / हिंदी / മലയാളം / EN** in the header to force the ear language (Tamil must be selected explicitly in Flow). Catalog aliases are sent as `dictionary_context`. Without a key, Chrome ASR + local phonetic repair still runs.
 
-### Optional Grok generative answers
+### Optional Gemini / Grok assist
 
-To make the assistant **answer like ChatGPT, Gemini, or Grok** — free-form natural language beyond fixed intents — add:
+Messy ASR and natural “ChatGPT-style” asks can be rewritten into one short catalog command via `/api/understand`. **Gemini is preferred** when a key is present; if Gemini fails or is unset, the server falls back to **Grok**. Aisle, price, and stock still come only from the catalog — the LLM never invents products.
 
 ```bash
 # Optional — not required for the hackathon demo
+# Prefer Gemini; Grok is the fallback
+GEMINI_API_KEY=your_gemini_key_here
+GEMINI_MODEL=gemini-3.8-flash
+USE_GEMINI=1
+
 XAI_API_KEY=your_xai_key_here
 GROK_MODEL=grok-4.7
+USE_GROK=1
 ```
+
+Set `USE_GEMINI=0` or `USE_GROK=0` to disable one provider. `GOOGLE_API_KEY` is accepted as an alias for `GEMINI_API_KEY`.
 
 | Mode | Needs `.env` key? | What you get |
 | --- | --- | --- |
 | **Local (default)** | No | Catalog-grounded shopping + Chrome ASR |
 | **Wispr ear** | `WISPR_API_KEY` | Flow STT for regional speech; local intents unchanged |
-| **LLM-style (Grok)** | `XAI_API_KEY` | Generative replies; still ground aisle/price/stock in the catalog |
+| **LLM assist (Gemini)** | `GEMINI_API_KEY` | Rewrites messy / natural asks into catalog commands (preferred) |
+| **LLM assist (Grok)** | `XAI_API_KEY` | Same assist path when Gemini is off or unavailable |
 
 **Do not commit real keys.** Keep `.env` gitignored. Ship `.env.example` with empty placeholders only.
 
@@ -154,7 +163,7 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 
 - **Store map:** the matching aisle lights up when an in-stock item is found.  
 - **Bill:** lines animate in; total and UPI code update after a yes.  
-- **Grok line:** may say key not set; the demo above still works fully without a key.
+- **Assist line:** may say Gemini / Grok key not set; the demo above still works fully without a key.
 
 ## Deployment
 
