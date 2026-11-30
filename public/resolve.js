@@ -47,6 +47,33 @@ function isRegional(lang) {
   return lang === "ta" || lang === "hi" || lang === "ml";
 }
 
+function isBriefReply(text) {
+  const value = clean(text);
+  if (!value) return true;
+  const words = value.split(/\s+/).filter(Boolean);
+  if (words.length <= 4 && spokenAmount(value) != null) return true;
+  // Short yes/qty leftovers stay in the shopper's regional language.
+  if (/^(yes|yeah|yep|ok|okay|no|nope|haan|han|aam|ama|seri|sari|aano|athe|venda|vendam|illa|nahi|nahin)\b/i.test(value)
+    && words.length <= 8) {
+    return true;
+  }
+  return /^(one|two|three|four|five|half|quarter|\d+(?:\.\d+)?)(\s*(kg|kilo|litre|liter|l|pack|packs|gram|grams|g))?$/i.test(value);
+}
+
+/** Clear English ask after a Tamil/Hindi/Malayalam trip → switch replies to English. */
+export function shouldAdoptEnglish(raw) {
+  const value = clean(raw);
+  if (!value || languageOf(value) !== "en") return false;
+  if (preferredLangFrom(value) === "en") return true;
+  if (isBriefReply(value)) return false;
+  if (/\b(where (is|are)|how much|do you have|i need|i want|show me|get me|looking for|what is|what else|what are|available|my bill|clear bill|remove|pay|onion|tomato|tomatoes|banana|bananas|milk|rice|bread|papaya)\b/.test(value)
+    && !/^(yes|yeah|yep|ok|okay|no|nope)\b/.test(value)) {
+    return true;
+  }
+  const englishWords = value.split(/\s+/).filter((word) => /^[a-z]+$/i.test(word) && word.length > 1);
+  return englishWords.length >= 3;
+}
+
 export function hear(text) {
   let value = clean(text);
   value = value
@@ -1186,9 +1213,11 @@ export function resolveUtterance(raw, session) {
     || isYes(text)
     || isNo(text)
   );
-  // Once the shopper has used Tamil, Hindi, or Malayalam, keep bilingual replies even if later answers are English-only.
+  // Follow the shopper: regional sticks for short yes/qty, but a clear English ask switches to English.
   if (isRegional(detected)) {
     session.language = detected;
+  } else if (shouldAdoptEnglish(raw)) {
+    session.language = "en";
   } else if (!isRegional(session.language)) {
     session.language = "en";
   }

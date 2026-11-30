@@ -1,4 +1,4 @@
-import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf } from "./resolve.js";
+import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish } from "./resolve.js";
 import { qrSvg } from "./qr.js";
 
 const session = createSession();
@@ -366,7 +366,10 @@ function isRegionalLang(lang) {
   return lang === "ta" || lang === "hi" || lang === "ml";
 }
 
-/** If the shopper spoke Tamil/Hindi/Malayalam, lock that for bilingual replies. */
+/**
+ * Match the shopper's latest utterance language.
+ * Regional → bilingual replies. Clear English after regional → English-only first reply.
+ */
 function lockShopperLanguage(text, alternatives = []) {
   for (const sample of [text, ...alternatives]) {
     const lang = languageOf(sample);
@@ -374,6 +377,10 @@ function lockShopperLanguage(text, alternatives = []) {
       session.language = lang;
       return lang;
     }
+  }
+  if (shouldAdoptEnglish(text) || alternatives.some((sample) => shouldAdoptEnglish(sample))) {
+    session.language = "en";
+    return "en";
   }
   return session.language;
 }

@@ -173,6 +173,17 @@ assert.ok(availableTaReply.shelf?.length >= 4);
 assert.match(availableTaReply.say, /[\u0B80-\u0BFF]/);
 assert.match(availableTaReply.en, /In this store we have/i);
 
+// After Tamil, a clear English ask switches to English-only replies.
+const switchToEn = createSession();
+resolveUtterance("vengayam", switchToEn);
+assert.equal(switchToEn.language, "ta");
+resolveUtterance("2 kg please", switchToEn);
+assert.equal(switchToEn.language, "ta");
+const enAsk = resolveUtterance("where is the banana", switchToEn);
+assert.equal(switchToEn.language, "en");
+assert.equal(enAsk.say, enAsk.en);
+assert.doesNotMatch(enAsk.say, /[\u0B80-\u0BFF]/);
+
 const help = resolveUtterance("help", createSession());
 assert.match(help.en, /item|what is in the store/i);
 assert.match(help.en, /onion|vengayam|pyaaz/i);
