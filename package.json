@@ -5,6 +5,7 @@
   "description": "Voice shopper for a large supermarket. Speaks Tamil or Hindi and shows the aisle and bill.",
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "ship": "bash scripts/ship.sh"
   }
 }

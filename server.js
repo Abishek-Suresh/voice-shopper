@@ -141,20 +141,35 @@ function synthesizeOnce(text, voice) {
   return new Promise((resolve, reject) => {
     const child = spawn("python3", ["-c", script, text, voice, file]);
     let err = "";
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      fs.unlink(file, () => {});
+      reject(error instanceof Error ? error : new Error(String(error || "speech failed")));
+    };
+    child.on("error", fail);
     child.stderr.on("data", (chunk) => {
       err += chunk;
     });
     child.on("close", (code) => {
       if (code !== 0) {
-        fs.unlink(file, () => {});
-        reject(new Error(err || "speech failed"));
+        fail(new Error(err || "speech failed"));
         return;
       }
       fs.readFile(file, (error, data) => {
+        if (error) {
+          fail(error);
+          return;
+        }
+        if (!data?.length) {
+          fail(new Error("empty speech"));
+          return;
+        }
+        if (settled) return;
+        settled = true;
         fs.unlink(file, () => {});
-        if (error) reject(error);
-        else if (!data?.length) reject(new Error("empty speech"));
-        else resolve(data);
+        resolve(data);
       });
     });
   });
