@@ -8,7 +8,7 @@ Voice Shopper is a voice-first shopping assistant designed for large supermarket
 
 The application connects to a backend product catalog, which acts as the single source of truth for product information, stock availability, pricing, and exact in-store locations, including sections and aisles.
 
-Customers can communicate in English, Tamil, Hindi, or Malayalam, including mixed-language conversations. English speech gets an English-only reply. Tamil, Hindi, or Malayalam speech gets that regional language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
+Customers can communicate in **English, Tamil, Hindi, or Malayalam**, including mixed-language conversations. English speech gets an English-only reply. Tamil, Hindi, or Malayalam speech gets that regional language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
 
 Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A store map highlights the spoken aisle, and a UPI QR code appears for the bill total.
 
