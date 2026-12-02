@@ -94,6 +94,50 @@ function clientIp(req) {
   return forwarded || req.socket?.remoteAddress || "";
 }
 
+const GEMINI_DAILY_CAP = Number(process.env.GEMINI_DAILY_CAP || 16);
+const GROK_DAILY_CAP = Number(process.env.GROK_DAILY_CAP || 40);
+const ASSIST_IP_BURST = Number(process.env.ASSIST_IP_BURST || 8);
+const ASSIST_IP_DAILY = Number(process.env.ASSIST_IP_DAILY || 24);
+const llmBudget = { day: "", gemini: 0, grok: 0, ips: new Map() };
+
+function llmBudgetToday() {
+  const day = new Date().toISOString().slice(0, 10);
+  if (llmBudget.day !== day) {
+    llmBudget.day = day;
+    llmBudget.gemini = 0;
+    llmBudget.grok = 0;
+    llmBudget.ips.clear();
+  }
+  return llmBudget;
+}
+
+function assistBucket(ip) {
+  const state = llmBudgetToday();
+  let bucket = state.ips.get(ip);
+  if (!bucket) {
+    bucket = { stamps: [], day: 0 };
+    state.ips.set(ip, bucket);
+  }
+  const now = Date.now();
+  bucket.stamps = bucket.stamps.filter((stamp) => now - stamp < 10 * 60 * 1000);
+  return bucket;
+}
+
+function takeAssistSlot(ip) {
+  const bucket = assistBucket(ip);
+  if (bucket.stamps.length >= ASSIST_IP_BURST || bucket.day >= ASSIST_IP_DAILY) return false;
+  bucket.stamps.push(Date.now());
+  bucket.day += 1;
+  return true;
+}
+
+function takeProviderCall(provider, cap) {
+  const state = llmBudgetToday();
+  if (state[provider] >= cap) return false;
+  state[provider] += 1;
+  return true;
+}
+
 async function verifyTurnstile(token, ip) {
   const body = new URLSearchParams();
   body.set("secret", process.env.TURNSTILE_SECRET_KEY);
@@ -301,17 +345,20 @@ async function understandWithGrok(heard, stageHint, language, situation) {
   return { text: line, source: "grok", language: languageHintFromLine(line) };
 }
 
-async function understand(text, stage, language, asked) {
+async function understand(text, stage, language, asked, ip) {
   const heard = String(text || "").trim().slice(0, 400);
   if (!heard || !understandEnabled()) {
     return { text: heard, source: "catalog", language: "" };
+  }
+  if (!takeAssistSlot(ip || "unknown")) {
+    return { text: "", source: "catalog", language: "" };
   }
   const situation = String(asked || "").trim().slice(0, 240)
     || "The shopper just started and may name one or more items.";
   const stageHint = String(stage || "find");
 
   // Prefer Gemini when a key is present; fall back to Grok.
-  if (geminiEnabled()) {
+  if (geminiEnabled() && takeProviderCall("gemini", GEMINI_DAILY_CAP)) {
     try {
       const gemini = await understandWithGemini(heard, stageHint, language, situation);
       if (gemini?.text) return gemini;
@@ -319,7 +366,7 @@ async function understand(text, stage, language, asked) {
       console.error("gemini", error.message || error);
     }
   }
-  if (grokEnabled()) {
+  if (grokEnabled() && takeProviderCall("grok", GROK_DAILY_CAP)) {
     try {
       const grok = await understandWithGrok(heard, stageHint, language, situation);
       if (grok?.text) return grok;
@@ -327,7 +374,7 @@ async function understand(text, stage, language, asked) {
       console.error("grok", error.message || error);
     }
   }
-  return { text: heard, source: "catalog", language: "" };
+  return { text: "", source: "catalog", language: "" };
 }
 
 function neuralVoice(lang) {
@@ -425,18 +472,35 @@ async function synthesize(text, lang) {
   throw lastError || new Error("speech failed");
 }
 
-function readJson(req) {
+function readJson(req, maxBytes = 1_000_000) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on("data", (chunk) => chunks.push(chunk));
+    let size = 0;
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        fail(new Error("too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on("end", () => {
+      if (settled) return;
       try {
+        settled = true;
         resolve(JSON.parse(Buffer.concat(chunks).toString() || "{}"));
       } catch (error) {
-        reject(error);
+        fail(error);
       }
     });
-    req.on("error", reject);
+    req.on("error", fail);
   });
 }
 
@@ -457,8 +521,8 @@ const server = http.createServer((req, res) => {
 
   if (url.pathname === "/api/understand" && req.method === "POST") {
     withTurnstile(req, res, () => {
-      readJson(req)
-        .then((body) => understand(body.text, body.stage, body.language, body.asked))
+      readJson(req, 8000)
+        .then((body) => understand(body.text, body.stage, body.language, body.asked, clientIp(req)))
         .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
         .catch(() => send(res, 200, JSON.stringify({ text: "", source: "catalog" }), "application/json; charset=utf-8"));
     });
