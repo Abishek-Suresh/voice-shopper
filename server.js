@@ -54,6 +54,10 @@ function understandEnabled() {
   return geminiEnabled() || grokEnabled();
 }
 
+function turnstileEnabled() {
+  return Boolean(process.env.TURNSTILE_SITE_KEY && process.env.TURNSTILE_SECRET_KEY);
+}
+
 function understandProvider() {
   if (geminiEnabled()) return "gemini";
   if (grokEnabled()) return "grok";
@@ -79,8 +83,39 @@ function speechStatus() {
     grok,
     gemini,
     understand,
+    turnstile: turnstileEnabled(),
+    turnstileSiteKey: turnstileEnabled() ? process.env.TURNSTILE_SITE_KEY : "",
     message,
   };
+}
+
+function clientIp(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return forwarded || req.socket?.remoteAddress || "";
+}
+
+async function verifyTurnstile(token, ip) {
+  const body = new URLSearchParams();
+  body.set("secret", process.env.TURNSTILE_SECRET_KEY);
+  body.set("response", token);
+  if (ip) body.set("remoteip", ip);
+  const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  const data = await response.json();
+  if (data.success !== true) console.error("turnstile rejected");
+}
+
+function withTurnstile(req, res, next) {
+  next();
+  if (!turnstileEnabled()) return;
+  const token = String(req.headers["cf-turnstile-response"] || "").trim().slice(0, 2048);
+  if (!token) return;
+  verifyTurnstile(token, clientIp(req)).catch((error) => {
+    console.error("turnstile", error.message || error);
+  });
 }
 
 function understandSystemPrompt(stageHint, language, situation) {
@@ -421,36 +456,42 @@ const server = http.createServer((req, res) => {
   }
 
   if (url.pathname === "/api/understand" && req.method === "POST") {
-    readJson(req)
-      .then((body) => understand(body.text, body.stage, body.language, body.asked))
-      .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
-      .catch(() => send(res, 200, JSON.stringify({ text: "", source: "catalog" }), "application/json; charset=utf-8"));
+    withTurnstile(req, res, () => {
+      readJson(req)
+        .then((body) => understand(body.text, body.stage, body.language, body.asked))
+        .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
+        .catch(() => send(res, 200, JSON.stringify({ text: "", source: "catalog" }), "application/json; charset=utf-8"));
+    });
     return;
   }
 
   if (url.pathname === "/api/transcribe" && req.method === "POST") {
-    if (!process.env.WISPR_API_KEY) {
-      send(res, 503, JSON.stringify({ text: "", source: "none", error: "WISPR_API_KEY not set" }), "application/json; charset=utf-8");
-      return;
-    }
-    readJson(req)
-      .then((body) => transcribeWithWispr(body.audio, body.language || body.lang))
-      .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
-      .catch((error) => {
-        console.error(error);
-        send(res, 502, JSON.stringify({ text: "", source: "wispr", error: "transcribe failed" }), "application/json; charset=utf-8");
-      });
+    withTurnstile(req, res, () => {
+      if (!process.env.WISPR_API_KEY) {
+        send(res, 503, JSON.stringify({ text: "", source: "none", error: "WISPR_API_KEY not set" }), "application/json; charset=utf-8");
+        return;
+      }
+      readJson(req)
+        .then((body) => transcribeWithWispr(body.audio, body.language || body.lang))
+        .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
+        .catch((error) => {
+          console.error(error);
+          send(res, 502, JSON.stringify({ text: "", source: "wispr", error: "transcribe failed" }), "application/json; charset=utf-8");
+        });
+    });
     return;
   }
 
   if (url.pathname === "/api/speak" && req.method === "POST") {
-    readJson(req)
-      .then((body) => synthesize(String(body.text || "").slice(0, 500), body.lang))
-      .then((audio) => send(res, 200, audio, "audio/mpeg"))
-      .catch((error) => {
-        console.error(error);
-        send(res, 503, "speech unavailable", "text/plain; charset=utf-8");
-      });
+    withTurnstile(req, res, () => {
+      readJson(req)
+        .then((body) => synthesize(String(body.text || "").slice(0, 500), body.lang))
+        .then((audio) => send(res, 200, audio, "audio/mpeg"))
+        .catch((error) => {
+          console.error(error);
+          send(res, 503, "speech unavailable", "text/plain; charset=utf-8");
+        });
+    });
     return;
   }
 

@@ -40,6 +40,10 @@ let earLang = "auto"; // auto | ta | hi | ml | en — forces ASR / Wispr languag
 let wisprReady = false;
 let wisprLooping = false;
 let grokReady = false;
+let turnstileSiteKey = "";
+let turnstileWidgetId = null;
+let turnstileToken = "";
+let turnstileScript;
 let handlingTurn = false;
 let micStream = null;
 const player = new Audio();
@@ -198,11 +202,59 @@ async function recordWisprChunk(ms = 2400) {
   return new Blob(chunks, { type: "audio/webm" });
 }
 
+function loadTurnstileApi() {
+  if (window.turnstile) return Promise.resolve();
+  if (turnstileScript) return turnstileScript;
+  turnstileScript = new Promise((resolve, reject) => {
+    window.__voiceShopperTurnstile = () => resolve();
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=__voiceShopperTurnstile&render=explicit";
+    script.async = true;
+    script.onerror = () => reject(new Error("turnstile script"));
+    document.head.appendChild(script);
+  });
+  return turnstileScript;
+}
+
+async function armTurnstile(sitekey) {
+  turnstileSiteKey = String(sitekey || "");
+  if (!turnstileSiteKey || turnstileWidgetId != null) return;
+  try {
+    await loadTurnstileApi();
+  } catch {
+    turnstileSiteKey = "";
+    return;
+  }
+  let host = document.getElementById("turnstile");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "turnstile";
+    host.hidden = true;
+    document.body.appendChild(host);
+  }
+  turnstileWidgetId = window.turnstile.render(host, {
+    sitekey: turnstileSiteKey,
+    size: "invisible",
+    callback(token) {
+      turnstileToken = token || "";
+    },
+    "error-callback"() {
+      turnstileToken = "";
+    },
+  });
+}
+
+async function guardedFetch(url, options) {
+  const headers = new Headers(options.headers || {});
+  if (turnstileToken) headers.set("cf-turnstile-response", turnstileToken);
+  return fetch(url, { ...options, headers });
+}
+
 async function transcribeWisprBlob(webmBlob) {
   const wav = await webmToWav16k(webmBlob);
   const audio = await blobToBase64(wav);
   if (!audio) return null;
-  const response = await fetch("/api/transcribe", {
+  const response = await guardedFetch("/api/transcribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ audio, language: wisprLangHint() }),
@@ -691,7 +743,7 @@ async function fetchClip(text, lang) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await fetch("/api/speak", {
+    const response = await guardedFetch("/api/speak", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: spoken, lang }),
@@ -862,7 +914,7 @@ function needsGrokAssist(score, result, text) {
 async function askGrok(text, stage) {
   if (!grokReady) return null;
   try {
-    const response = await fetch("/api/understand", {
+    const response = await guardedFetch("/api/understand", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1061,6 +1113,7 @@ async function loadStatus() {
     const status = await response.json();
     wisprReady = Boolean(status.wispr);
     grokReady = Boolean(status.understand || status.grok);
+    if (status.turnstile && status.turnstileSiteKey) armTurnstile(status.turnstileSiteKey);
     cloud.textContent = status.message
       || (wisprReady
         ? (grokReady ? "Wispr + Grok ready" : "Wispr Flow ready")
