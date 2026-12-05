@@ -78,6 +78,26 @@ USE_GROK=1
 
 Set `USE_GEMINI=0` or `USE_GROK=0` to disable one provider. `GOOGLE_API_KEY` is accepted as an alias for `GEMINI_API_KEY`.
 
+### Assist budget
+
+`/api/understand` is the only route that spends the Gemini and Grok keys. A flood cannot keep calling them. After the budget, that route stops and the shopper still gets the local catalog answer, so aisle, bill, and speech keep working.
+
+| Limit | Default | What happens after it |
+| --- | --- | --- |
+| One shopper, 10 minutes | 8 assist calls | Later calls stay on the local catalog |
+| One shopper, per day | 24 assist calls | Later calls stay on the local catalog |
+| Gemini, whole app, per day | 16 calls | Gemini is skipped; Grok is still tried |
+| Grok, whole app, per day | 40 calls | Grok is skipped; local catalog answers |
+
+```bash
+GEMINI_DAILY_CAP=16
+GROK_DAILY_CAP=40
+ASSIST_IP_BURST=8
+ASSIST_IP_DAILY=24
+```
+
+Gemini's free tier is 20 requests per day on Gemini 3.8 Flash. The default cap stays under that. Counts reset at UTC midnight and whenever the server restarts.
+
 | Mode | Needs `.env` key? | What you get |
 | --- | --- | --- |
 | **Local (default)** | No | Catalog-grounded shopping + Chrome ASR |
