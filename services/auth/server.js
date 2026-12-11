@@ -7,18 +7,24 @@ import { bearer, signToken } from "../lib/jwt.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "../..");
-const file = process.env.OWNERS_FILE || path.join(root, "data", "owners.json");
-const secret = process.env.JWT_SECRET || "";
 const instance = process.env.INSTANCE || "auth";
 
+function ownersFile() {
+  return process.env.OWNERS_FILE || path.join(root, "data", "owners.json");
+}
+
+function jwtSecret() {
+  return process.env.JWT_SECRET || "";
+}
+
 function owners() {
-  const saved = readJson(file, null);
+  const saved = readJson(ownersFile(), null);
   if (Array.isArray(saved?.owners) && saved.owners.length) return saved.owners;
   const username = process.env.ADMIN_USER || "owner";
   const password = process.env.ADMIN_PASSWORD || "";
   if (!password) return [];
   const created = [{ username, passwordHash: hashPassword(password), role: "owner" }];
-  writeJson(file, { owners: created });
+  writeJson(ownersFile(), { owners: created });
   return created;
 }
 
@@ -42,6 +48,36 @@ function readBody(req) {
   });
 }
 
+export function handleAuth(req, res, pathname) {
+  if (pathname === "/login" && req.method === "POST") {
+    readBody(req).then((body) => {
+      const secret = jwtSecret();
+      if (!secret) {
+        send(res, 503, { error: "JWT_SECRET is not set" });
+        return;
+      }
+      const owner = owners().find((row) => row.username === String(body.username || ""));
+      if (!owner || !checkPassword(body.password, owner.passwordHash)) {
+        send(res, 401, { error: "wrong username or password" });
+        return;
+      }
+      const token = signToken({ sub: owner.username, role: owner.role }, secret);
+      send(res, 200, { token, username: owner.username, role: owner.role });
+    }).catch(() => send(res, 400, { error: "bad request" }));
+    return;
+  }
+  if (pathname === "/me" && req.method === "GET") {
+    const owner = bearer(req, jwtSecret());
+    if (!owner?.sub) {
+      send(res, 401, { error: "login required" });
+      return;
+    }
+    send(res, 200, { username: owner.sub, role: owner.role });
+    return;
+  }
+  send(res, 404, { error: "not found" });
+}
+
 export function createAuthServer() {
   return http.createServer((req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
@@ -49,32 +85,7 @@ export function createAuthServer() {
       send(res, 200, { ok: true, role: "auth", instance });
       return;
     }
-    if (url.pathname === "/login" && req.method === "POST") {
-      readBody(req).then((body) => {
-        if (!secret) {
-          send(res, 503, { error: "JWT_SECRET is not set" });
-          return;
-        }
-        const owner = owners().find((row) => row.username === String(body.username || ""));
-        if (!owner || !checkPassword(body.password, owner.passwordHash)) {
-          send(res, 401, { error: "wrong username or password" });
-          return;
-        }
-        const token = signToken({ sub: owner.username, role: owner.role }, secret);
-        send(res, 200, { token, username: owner.username, role: owner.role });
-      }).catch(() => send(res, 400, { error: "bad request" }));
-      return;
-    }
-    if (url.pathname === "/me" && req.method === "GET") {
-      const owner = bearer(req, secret);
-      if (!owner?.sub) {
-        send(res, 401, { error: "login required" });
-        return;
-      }
-      send(res, 200, { username: owner.sub, role: owner.role });
-      return;
-    }
-    send(res, 404, { error: "not found" });
+    handleAuth(req, res, url.pathname);
   });
 }
 

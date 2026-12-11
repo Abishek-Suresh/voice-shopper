@@ -172,6 +172,49 @@ export function readCatalog() {
   return load().map((item) => ({ ...item }));
 }
 
+export function createCatalogItem(body) {
+  const item = normalize(body);
+  withCatalog((items) => {
+    if (items.some((row) => row.id === item.id)) throw fail(409, "id already exists");
+    items.push(item);
+    return items;
+  });
+  return item;
+}
+
+export function updateCatalogItem(id, body) {
+  let saved = null;
+  withCatalog((items) => {
+    const index = items.findIndex((row) => row.id === id);
+    if (index < 0) throw fail(404, "not found");
+    items[index] = normalize({ ...body, id: items[index].id }, items[index]);
+    saved = items[index];
+    return items;
+  });
+  return saved;
+}
+
+export function deleteCatalogItem(id) {
+  let removed = null;
+  withCatalog((items) => {
+    if (!items.some((row) => row.id === id)) throw fail(404, "not found");
+    const drop = new Set([id]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const row of items) {
+        if (row.parentId && drop.has(row.parentId) && !drop.has(row.id)) {
+          drop.add(row.id);
+          grew = true;
+        }
+      }
+    }
+    removed = [...drop];
+    return items.filter((row) => !drop.has(row.id));
+  });
+  return { deleted: id, removed };
+}
+
 function withCatalog(change) {
   return withBook((book) => {
     book.items = change(book.items);
@@ -323,39 +366,14 @@ export function createCatalogServer() {
     }
     if (url.pathname === "/items" && req.method === "POST") {
       if (!requireOwner(req, res)) return;
-      readBody(req).then((body) => {
-        const item = normalize(body);
-        withCatalog((items) => {
-          if (items.some((row) => row.id === item.id)) {
-            const error = new Error("id already exists");
-            error.status = 409;
-            throw error;
-          }
-          items.push(item);
-          return items;
-        });
-        send(res, 201, item);
-      }).catch((error) => send(res, error.status || 400, { error: error.message || "bad request" }));
+      readBody(req).then((body) => send(res, 201, createCatalogItem(body)))
+        .catch((error) => send(res, error.status || 400, { error: error.message || "bad request" }));
       return;
     }
     if (one && (req.method === "PUT" || req.method === "PATCH")) {
       if (!requireOwner(req, res)) return;
-      readBody(req).then((body) => {
-        const id = decodeURIComponent(one[1]);
-        let saved = null;
-        withCatalog((items) => {
-          const index = items.findIndex((row) => row.id === id);
-          if (index < 0) {
-            const error = new Error("not found");
-            error.status = 404;
-            throw error;
-          }
-          items[index] = normalize({ ...body, id: items[index].id }, items[index]);
-          saved = items[index];
-          return items;
-        });
-        send(res, 200, saved);
-      }).catch((error) => send(res, error.status || 400, { error: error.message || "bad request" }));
+      readBody(req).then((body) => send(res, 200, updateCatalogItem(decodeURIComponent(one[1]), body)))
+        .catch((error) => send(res, error.status || 400, { error: error.message || "bad request" }));
       return;
     }
     const movement = url.pathname.match(/^\/items\/([^/]+)\/(sale|return)$/);
@@ -375,34 +393,11 @@ export function createCatalogServer() {
     }
     if (one && req.method === "DELETE") {
       if (!requireOwner(req, res)) return;
-      const id = decodeURIComponent(one[1]);
-      let removed = null;
       try {
-        withCatalog((items) => {
-          if (!items.some((row) => row.id === id)) {
-            const error = new Error("not found");
-            error.status = 404;
-            throw error;
-          }
-          const drop = new Set([id]);
-          let grew = true;
-          while (grew) {
-            grew = false;
-            for (const row of items) {
-              if (row.parentId && drop.has(row.parentId) && !drop.has(row.id)) {
-                drop.add(row.id);
-                grew = true;
-              }
-            }
-          }
-          removed = [...drop];
-          return items.filter((row) => !drop.has(row.id));
-        });
+        send(res, 200, deleteCatalogItem(decodeURIComponent(one[1])));
       } catch (error) {
         send(res, error.status || 500, { error: error.message || "bad request" });
-        return;
       }
-      send(res, 200, { deleted: id, removed });
       return;
     }
     send(res, 404, { error: "not found" });

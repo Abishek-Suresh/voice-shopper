@@ -13,6 +13,13 @@ process.env.SPEAK_IP_BURST = "1";
 process.env.BUDGET_PATH = budgetPath;
 process.env.RAZORPAY_KEY_ID = "";
 process.env.RAZORPAY_KEY_SECRET = "";
+const ownersPath = path.join(os.tmpdir(), `voice-shopper-owners-${process.pid}.json`);
+const catalogPath = path.join(os.tmpdir(), `voice-shopper-catalog-${process.pid}.json`);
+process.env.OWNERS_FILE = ownersPath;
+process.env.CATALOG_FILE = catalogPath;
+process.env.JWT_SECRET = "test-secret";
+process.env.ADMIN_USER = "owner";
+process.env.ADMIN_PASSWORD = "aisle-owner";
 
 const { server } = await import("./server.js");
 
@@ -74,6 +81,31 @@ assert.ok(firstSpeech.status === 200 || firstSpeech.status === 503);
 const secondSpeech = await call("/api/speak", { text: "onion", lang: "en" });
 assert.equal(secondSpeech.status, 429);
 
+const desk = await call("/admin/");
+assert.equal(desk.status, 200);
+assert.match(desk.text, /password/i);
+const denied = await call("/api/auth/login", { username: "owner", password: "nope" });
+assert.equal(denied.status, 401);
+const login = await call("/api/auth/login", { username: "owner", password: "aisle-owner" });
+assert.equal(login.status, 200);
+const token = JSON.parse(login.text).token;
+const me = await fetch(`http://127.0.0.1:${port}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+assert.equal(me.status, 200);
+const created = await fetch(`http://127.0.0.1:${port}/api/catalog/items`, {
+  method: "POST",
+  headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ name: "Probe gourd", price: 10, stock: 2, unit: "piece", aisle: "9" }),
+});
+assert.equal(created.status, 201);
+const createdBody = await created.json();
+const removed = await fetch(`http://127.0.0.1:${port}/api/catalog/items/${createdBody.id}`, {
+  method: "DELETE",
+  headers: { Authorization: `Bearer ${token}` },
+});
+assert.equal(removed.status, 200);
+
 await new Promise((resolve) => server.close(resolve));
 fs.rmSync(budgetPath, { force: true });
+fs.rmSync(ownersPath, { force: true });
+fs.rmSync(catalogPath, { force: true });
 console.log("route checks passed");

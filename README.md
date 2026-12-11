@@ -213,7 +213,7 @@ The shop floor alone:
 node server.js
 ```
 
-Open http://127.0.0.1:3000/ in Chrome. This process serves the floor, the sale and return routes, and the shop UPI record. Owner login for `/admin/` needs the stack below.
+Open http://127.0.0.1:3000/ in Chrome. This process serves the floor, the sale and return routes, the shop UPI record, and `/admin/`. Login needs `JWT_SECRET` and `ADMIN_PASSWORD`.
 
 The store stack (two catalog replicas, two owner-login replicas, the voice process, and a health-checked gateway):
 

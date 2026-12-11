@@ -96,7 +96,7 @@ The shop floor reloads `GET /api/catalog/items` and `GET /api/catalog/shop` ever
 
 ## Owner desk
 
-`/admin/` is a separate page. `POST /api/auth/login` checks scrypt hashes in `data/owners.json`. The first missing file is created from `ADMIN_USER` and `ADMIN_PASSWORD` (local default `owner` / `owner`). The response is an HS256 JWT signed with `JWT_SECRET`.
+`/admin/` is a separate page. The kiosk serves it, including `POST /api/auth/login` and owner catalog edits. Login checks scrypt hashes in `data/owners.json`. The first missing file is created from `ADMIN_USER` and `ADMIN_PASSWORD` (local default `owner` / `owner`). The response is an HS256 JWT signed with `JWT_SECRET`. On Railway those two values, plus `JWT_SECRET`, have to be set on the service or the form returns 503.
 
 Catalog writes send `Authorization: Bearer …`. Both catalog replicas verify that token. They do not share a session table. `GET /api/catalog/items` and `GET /api/catalog/shop` are public so the kiosk can refresh. `PUT /api/catalog/shop` is owner-only and stores `{ upiId, payee }`. A UPI ID must look like `name@bank`. Sale and return do not need the owner token; the receipt is the lock. A write re-reads the file under a lock, changes it, and renames a temp file into place, so the two replicas do not clobber each other with a stale cache. Each replica also drops its cache when the file mtime changes. The floor does not link to `/admin/`.
 

@@ -8,7 +8,8 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { catalog } from "./public/catalog.js";
 import { bearer } from "./services/lib/jwt.js";
-import { readCatalog, readShop, returnItem, saveShop, sellItem } from "./services/catalog/server.js";
+import { handleAuth } from "./services/auth/server.js";
+import { createCatalogItem, deleteCatalogItem, readCatalog, readShop, returnItem, saveShop, sellItem, updateCatalogItem } from "./services/catalog/server.js";
 import { createBudget } from "./budget.js";
 
 dns.setDefaultResultOrder("ipv4first");
@@ -661,8 +662,37 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (url.pathname === "/api/auth/login" || url.pathname === "/api/auth/me") {
+    handleAuth(req, res, url.pathname.slice("/api/auth".length));
+    return;
+  }
+
   if (url.pathname === "/api/catalog/items" && req.method === "GET") {
     send(res, 200, JSON.stringify({ items: readCatalog() }), "application/json; charset=utf-8");
+    return;
+  }
+
+  const catalogItem = url.pathname.match(/^\/api\/catalog\/items\/([^/]+)$/);
+  if ((url.pathname === "/api/catalog/items" && req.method === "POST") || (catalogItem && (req.method === "PUT" || req.method === "PATCH" || req.method === "DELETE"))) {
+    if (!bearer(req, process.env.JWT_SECRET || "")?.sub) {
+      send(res, 401, JSON.stringify({ error: "login required" }), "application/json; charset=utf-8");
+      req.resume();
+      return;
+    }
+    if (req.method === "DELETE") {
+      try {
+        send(res, 200, JSON.stringify(deleteCatalogItem(decodeURIComponent(catalogItem[1]))), "application/json; charset=utf-8");
+      } catch (error) {
+        send(res, error.status || 400, JSON.stringify({ error: error.message || "bad request" }), "application/json; charset=utf-8");
+      }
+      return;
+    }
+    readJson(req)
+      .then((body) => (req.method === "POST"
+        ? createCatalogItem(body)
+        : updateCatalogItem(decodeURIComponent(catalogItem[1]), body)))
+      .then((saved) => send(res, req.method === "POST" ? 201 : 200, JSON.stringify(saved), "application/json; charset=utf-8"))
+      .catch((error) => send(res, error.status || 400, JSON.stringify({ error: error.message || "bad request" }), "application/json; charset=utf-8"));
     return;
   }
 
@@ -762,10 +792,15 @@ const server = http.createServer((req, res) => {
   }
 
   const requested = url.pathname === "/" ? "/index.html" : url.pathname;
-  const filePath = path.normalize(path.join(publicDir, requested));
+  let filePath = path.normalize(path.join(publicDir, requested));
   if (!filePath.startsWith(publicDir)) {
     send(res, 403, "Forbidden", "text/plain; charset=utf-8");
     return;
+  }
+  try {
+    if (fs.statSync(filePath).isDirectory()) filePath = path.join(filePath, "index.html");
+  } catch {
+    /* missing files fall through to the 404 below */
   }
 
   fs.readFile(filePath, (error, data) => {

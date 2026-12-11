@@ -8,6 +8,7 @@ RUN apk add --no-cache python3 py3-pip \
 COPY package.json server.js budget.js ./
 COPY public ./public
 COPY services/lib ./services/lib
+COPY services/auth/server.js ./services/auth/server.js
 COPY services/catalog/server.js ./services/catalog/server.js
 
 ENV PORT=3000
