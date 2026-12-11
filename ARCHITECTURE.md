@@ -25,11 +25,11 @@ browser
 
 Catalog and auth are REST and stateless. The owner desk sends `Authorization: Bearer <jwt>`. Each catalog replica checks that token with the shared `JWT_SECRET`. Login does not need a session table, so a second auth process can verify the same token after the first one dies.
 
-Writes (`POST`, `PUT`, `DELETE`) require that token. `GET /api/catalog/items` is public so the shop floor can refresh aisles, prices, and stock. The page still has `public/catalog.js` in memory if the catalog service does not answer.
+Owner writes (`POST`, `PUT`, `DELETE` on items, and `PUT /shop`) require that token. `GET /api/catalog/items` and `GET /api/catalog/shop` are public so the shop floor can refresh aisles, prices, stock, and the UPI ID. `POST /items/:id/sale` and `POST /items/:id/return` are public because the customer confirms by voice. A sale needs a positive quantity of at most 1000 and a sellable row. The same `lineId` does not subtract twice. A return needs the sale id and only restores what that receipt still has open. The page still has `public/catalog.js` in memory if the catalog service does not answer.
 
 ## Data tier
 
-Both catalog replicas read and write one file, `data/catalog.json` (or `CATALOG_FILE`). Both auth replicas share `data/owners.json`. A write goes to a temp file and is renamed into place. Each catalog process keeps a two-second memory cache and drops it on its own write. If a read fails after a good copy was loaded, that replica serves the last good copy instead of inventing rows.
+Both catalog replicas read and write one file, `data/catalog.json` (or `CATALOG_FILE`). The file holds `items`, `sales`, and `shop`. Both auth replicas share `data/owners.json`. A write goes to a temp file and is renamed into place. Each catalog process keeps a two-second memory cache of the item rows and drops it on its own write. Sale, return, and the shop UPI read the file under the same lock, so one of those writes cannot erase the others. If a read fails after a good copy was loaded, that replica serves the last good copy instead of inventing rows.
 
 Passwords are stored as scrypt hashes. The first login creates the owner from `ADMIN_USER` and `ADMIN_PASSWORD` when the owners file is missing. `JWT_SECRET` must match on every catalog and auth replica.
 
@@ -45,6 +45,6 @@ Voice assist and the speech budget still live in the shopper process. That proce
 
 ## Owner desk
 
-`/admin/` is a separate page. The owner logs in, then adds an item, edits aisle, price, or stock, or deletes a row. The shop floor polls `GET /api/catalog/items` every 15 seconds and replaces the in-memory list the voice matcher already uses.
+`/admin/` is a separate page. The floor does not link to it. The owner logs in, then adds an item, edits aisle, price, or stock, deletes a row, or saves the shop UPI ID and the name on the payment. The shop floor polls `GET /api/catalog/items` and `GET /api/catalog/shop` every 15 seconds and replaces the in-memory list the voice matcher already uses. A confirmed yes moves stock immediately in that tab. Other tabs catch up on the poll.
 
 Local default when those env vars are unset: username `owner`, password `owner`. Set both, plus `JWT_SECRET`, before any shared deployment.

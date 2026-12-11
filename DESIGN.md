@@ -1,6 +1,6 @@
 # Voice Shopper design
 
-This is the design the running app follows. It is a single-shopper kiosk, not a shared store system. The catalog is the only source of aisle, price, and stock. The shopper's trip lives in the browser. A model may rewrite a messy line into a catalog command, and it may not invent a product.
+This is the design the running app follows. The catalog is the only source of aisle, price, and stock, and it is shared by every browser on this shop. The shopper's trip lives in the browser. A model may rewrite a messy line into a catalog command, and it may not invent a product.
 
 ## Pieces
 
@@ -9,7 +9,7 @@ This is the design the running app follows. It is a single-shopper kiosk, not a 
 | `public/catalog.js` | Names, aliases, price, stock, aisle | The conversation |
 | `public/resolve.js` | Language, intent, quantity, confirm, bill | The microphone, the network, API keys |
 | `public/app.js` | Listening, the screen, when to ask for a rewrite, the saved trip | Prices and aisles |
-| `server.js` | Gemini, Grok, Wispr, neural speech | The bill |
+| `server.js` | Gemini, Grok, Wispr, neural speech, Razorpay orders | The bill lines |
 | `budget.js` | How many paid calls and speech clips are left | What the shopper meant |
 
 ## Principles
@@ -18,7 +18,9 @@ This is the design the running app follows. It is a single-shopper kiosk, not a 
 
 **The common path does not wait on a model.** Browse, find, stock, quantity, and bill work with an empty `.env`. `/api/understand` runs only when the local score is weak. If Gemini fails, Grok is tried. If both fail or the budget is spent, the local answer stands.
 
-**A bill line needs a yes.** Naming an item asks for a quantity, then asks for confirmation. Out-of-stock items get no aisle, no quantity, and no bill line. Saying yes again after the line is added does not add it a second time.
+**A bill line needs a yes, and that yes is the sale.** Naming an item asks for a quantity, then asks for confirmation. Out-of-stock items get no aisle, no quantity, and no bill line. A quantity larger than the stock on hand is refused, and the shopper is told what is left. Saying yes posts one sale for that line. The catalog file lock subtracts the kilograms or the packs. A second browser that asks for the same last unit is refused. Saying yes again after the line is added does not add it a second time. Removing the line, or clearing the bill before payment, posts a return against that same sale. A sale the server refused is dropped and is not returned later.
+
+**Payment closes the sale.** The owner stores one UPI ID. The bill draws a code for that ID and the total. **Paid by UPI**, or the word “paid”, clears the bill and does not return the stock. Razorpay, when test keys are set, opens a checkout. The shop remembers the order amount and accepts the payment only when the signature matches that order and the bill has not changed.
 
 **The trip stays in the browser.** Language, the open question, the queue, and the bill are saved in `sessionStorage` for this tab. A refresh keeps the bill. The server stores none of that, so a restart cannot corrupt a shopper's trip. Closing the tab starts a new trip.
 
@@ -40,7 +42,7 @@ This is the design the running app follows. It is a single-shopper kiosk, not a 
 
 **Wispr is optional.** The code can send audio to Wispr Flow. It does that only when `WISPR_API_KEY` is set. Without it, Chrome listens.
 
-**What this design does not do.** Stock is a label, not a reservation. Two browsers can both be told the same units remain. There is no account and no database. Those would be a different product: a shared store, not this kiosk.
+**What this design does not do.** There is no shopper account. The catalog is a locked file, not a database. A UPI scan does not notify the kiosk; the customer says paid after the phone shows success. Razorpay is the path that can prove the payment.
 
 ## Request path
 

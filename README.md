@@ -10,7 +10,7 @@ The application connects to a backend product catalog, which acts as the single 
 
 Customers can communicate in **English, Tamil, Hindi, Malayalam, Telugu, or Kannada**, including mixed-language conversations. English speech gets an English-only reply. A regional sentence gets that language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
 
-Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A store map highlights the spoken aisle, and a UPI QR code appears for the bill total.
+Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A spoken yes subtracts that quantity from the catalog. A store map highlights the spoken aisle. When the owner has saved the shop UPI ID, the bill shows a code for that ID and that total.
 
 It starts and runs with no API key. Understanding, intents, and messy-speech recovery run locally, so a judge clone behaves the same as a developer machine. The UI shows whether optional Gemini / Grok assist is ready.
 
@@ -29,7 +29,7 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 | **79%** | Agreed online grocery is more convenient — convenience does not fully replace the in-person trip. | Mintel |
 | **85% vs 14%** | Lower-middle-income consumers surveyed preferred offline grocery shopping vs online. | Home Credit study, 2025 |
 
-**Product implication:** Voice Shopper is built for the aisle experience that still carries almost all grocery rupees — speak the list, trust the catalog for place and stock, highlight the map, confirm the bill, show UPI — not for last-mile delivery.
+**Product implication:** Voice Shopper is built for the aisle experience that still carries almost all grocery rupees — speak the list, trust the catalog for place and stock, highlight the map, confirm the bill, pay the shop's UPI — not for last-mile delivery.
 
 ## Core functionality
 
@@ -37,10 +37,10 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 - **Multilingual Communication** : Supports English, Tamil, Hindi, Malayalam, Telugu, and Kannada, including mixed-language conversations. Regional replies stay bilingual after a regional language is used.
 - **Product Location Tracking** : When a requested product is in stock, the assistant provides its exact location using catalog information, including the store section, aisle, side, and position. The store map highlights that aisle.
 - **Store Browse** : Customers can ask what else is in the store and get a short catalog summary.
-- **Real-Time Stock Availability** : If a product is out of stock, the assistant informs the customer accordingly. It does not provide a location, request a quantity, or add the unavailable product to the bill.
-- **Quantity Selection** : After providing the product location, the assistant asks the customer how much of the item they would like to purchase.
-- **Shopping Bill Management** : The assistant asks for confirmation before adding a product to the bill. An item is added only when the customer explicitly responds with yes, including mangled Tamil or Hindi confirms. If the customer declines, the item is excluded. The running bill total remains visible and updates as items are added.
-- **Payment** : The bill shows a UPI code for the total so the customer can scan to pay.
+- **Real-Time Stock Availability** : If a product is out of stock, the assistant informs the customer accordingly. It does not provide a location, request a quantity, or add the unavailable product to the bill. A sale that uses the last of an item says it is now out of stock.
+- **Quantity Selection** : After providing the product location, the assistant asks the customer how much of the item they would like to purchase. Asking for more than the catalog has left stays on that question and says how much remains.
+- **Shopping Bill Management** : The assistant asks for confirmation before adding a product to the bill. An item is added only when the customer explicitly responds with yes, including mangled Tamil or Hindi confirms. That yes subtracts the quantity from the shared catalog, in kilograms for loose goods and in packs otherwise. If the customer declines, the item is excluded. Removing a line, or clearing the bill before payment, puts that quantity back. The running bill total remains visible and updates as items are added.
+- **Payment** : The owner saves the shop UPI ID on the hidden desk. The bill then shows a code for that ID and the total. After the phone shows success, the customer taps **Paid by UPI** or says “paid”. The bill closes and the stock stays sold. Optional Razorpay test keys open a checkout for UPI, card, or netbanking. The shop accepts that payment only when Razorpay signs it and the amount is the bill this shop opened.
 - **Product Variants** : For products with multiple varieties, such as milk and tomatoes, the assistant asks the customer to specify their preferred variant before providing its location.
 - **Multiple Product Handling** : Customers can communicate their entire grocery list in a single interaction. The application processes each item sequentially, handling product availability, location, quantity, and bill confirmation individually.
 - **Local Intent Understanding** : Browse, find, price, stock, bill, pay, help, greet, and cancel intents are handled locally from the catalog. No secret key is required for this intelligence. The UI still reports whether optional Gemini / Grok assist is ready.
@@ -153,8 +153,10 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 2. Say: **2 kg**  
    Expect: confirm add to bill (still bilingual).
 3. Say: **billil serthudunga** (or **yes**)  
-   Expect: item added, bill total updates, UPI code appears.
-4. Say: **what else do you have in store**  
+   Expect: item added, bill total updates, onion stock drops by 2 kg. If the owner saved a UPI ID, that code appears.  
+4. Say: **paid** (or tap **Paid by UPI**)  
+   Expect: the bill closes. The 2 kg stays off the catalog.
+5. Say: **what else do you have in store**  
    Expect: short catalog summary (not “say the item again”).
 
 ### Path B — Hindi item to bill (about 60 seconds)
@@ -164,7 +166,7 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 2. Say: **do kilo** or **2 kg**  
    Expect: confirm add to bill (still bilingual).
 3. Say: **haan, kripya ise bill mein jod den** (or **han**)  
-   Expect: item added, bill total updates, UPI code appears.
+   Expect: item added, bill total updates, stock drops. If the owner saved a UPI ID, that code appears.
 4. Say: **kya kya hai store mein** or **what else do you have**  
    Expect: short catalog summary.
 
@@ -188,7 +190,7 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 ### What to watch on screen
 
 - **Store map:** the matching aisle lights up when an in-stock item is found.  
-- **Bill:** lines animate in; total and UPI code update after a yes.  
+- **Bill:** lines animate in; total updates after a yes. The UPI code is the ID the owner saved, for that total. **Paid by UPI** closes it without putting stock back.  
 - **Assist line:** may say Gemini / Grok key not set; the demo above still works fully without a key.
 
 ## Deployment
@@ -211,7 +213,7 @@ The shop floor alone:
 node server.js
 ```
 
-Open http://127.0.0.1:3000/ in Chrome. This process has no owner login. Catalog edits stay on the seed file.
+Open http://127.0.0.1:3000/ in Chrome. This process serves the floor, the sale and return routes, and the shop UPI record. Owner login for `/admin/` needs the stack below.
 
 The store stack (two catalog replicas, two owner-login replicas, the voice process, and a health-checked gateway):
 
@@ -222,6 +224,8 @@ npm run stack
 Shop floor: http://127.0.0.1:3000/  
 Owner desk: http://127.0.0.1:3000/admin/  
 Local login, unless you set `ADMIN_USER` and `ADMIN_PASSWORD`: `owner` / `owner`
+
+The floor does not link to the desk. On the desk, **Shop UPI** saves the ID customers scan (`shop@bank`) and the name shown in their UPI app. Optional Razorpay test checkout uses `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` from `.env`. Those keys stay on the server. Without them, the scan path still works.
 
 Or with Docker, which publishes port 3000:
 

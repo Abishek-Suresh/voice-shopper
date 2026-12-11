@@ -340,6 +340,15 @@ function renderTree(item, depth, into) {
   for (const kid of rest) renderTree(kid, depth + 1, into);
 }
 
+const shopForm = document.querySelector("#shop-form");
+const shopStatus = document.querySelector("#shop-status");
+
+async function loadShop() {
+  const shop = await api("/api/catalog/shop");
+  shopForm.elements.upiId.value = shop.upiId || "";
+  shopForm.elements.payee.value = shop.payee || "";
+}
+
 async function loadItems() {
   const payloadItems = await api("/api/catalog/items");
   items = payloadItems.items || [];
@@ -371,9 +380,29 @@ document.querySelector("#login-form").addEventListener("submit", async (event) =
     sessionStorage.setItem(tokenKey, result.token);
     showDesk(true);
     fill(null);
+    await loadShop();
     await loadItems();
   } catch (error) {
     loginError.textContent = error.message;
+  }
+});
+
+shopForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  shopStatus.textContent = "";
+  try {
+    const saved = await api("/api/catalog/shop", {
+      method: "PUT",
+      body: JSON.stringify({
+        upiId: shopForm.elements.upiId.value,
+        payee: shopForm.elements.payee.value,
+      }),
+    });
+    shopForm.elements.upiId.value = saved.upiId || "";
+    shopForm.elements.payee.value = saved.payee || "";
+    shopStatus.textContent = saved.upiId ? "Saved. The bill will show this UPI code." : "Cleared. The bill has no UPI code.";
+  } catch (error) {
+    shopStatus.textContent = error.message;
   }
 });
 
@@ -410,6 +439,7 @@ if (token()) {
   api("/api/auth/me").then(async () => {
     showDesk(true);
     fill(null);
+    await loadShop();
     await loadItems();
   }).catch(() => showDesk(false));
 }

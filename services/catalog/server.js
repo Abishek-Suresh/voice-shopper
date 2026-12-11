@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { catalog as seed } from "../../public/catalog.js";
 import { bearer } from "../lib/jwt.js";
@@ -8,51 +9,65 @@ import { readJson, writeJson } from "../lib/json-store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "../..");
-const file = process.env.CATALOG_FILE || path.join(root, "data", "catalog.json");
-const secret = process.env.JWT_SECRET || "";
 const instance = process.env.INSTANCE || "catalog";
-const cacheMs = Number(process.env.CATALOG_CACHE_MS ?? 2000);
 let cache = null;
 let cacheAt = 0;
 let cacheMtime = 0;
+let cacheFile = "";
 
-function readDisk() {
-  const saved = readJson(file, null);
-  if (Array.isArray(saved?.items) && saved.items.length) return saved.items;
-  if (cache?.length) return cache.map((item) => ({ ...item }));
-  return seed.map((item) => ({ ...item }));
+function catalogFile() {
+  return process.env.CATALOG_FILE || path.join(root, "data", "catalog.json");
+}
+
+function cacheWindow() {
+  return Number(process.env.CATALOG_CACHE_MS ?? 2000);
+}
+
+function readBook() {
+  const saved = readJson(catalogFile(), null);
+  let items;
+  if (Array.isArray(saved?.items) && saved.items.length) items = saved.items;
+  else if (cache?.length && catalogFile() === cacheFile) items = cache.map((item) => ({ ...item }));
+  else items = seed.map((item) => ({ ...item }));
+  const sales = Array.isArray(saved?.sales) ? saved.sales : [];
+  return { items, sales, shop: shopRecord(saved?.shop) };
 }
 
 function remember(items) {
   cache = items;
   cacheAt = Date.now();
   try {
-    cacheMtime = fs.statSync(file).mtimeMs;
+    cacheMtime = fs.statSync(catalogFile()).mtimeMs;
+    cacheFile = catalogFile();
   } catch {
     cacheMtime = 0;
   }
 }
 
 function load() {
+  const file = catalogFile();
   let mtime = 0;
   try {
     mtime = fs.statSync(file).mtimeMs;
   } catch {
     mtime = 0;
   }
-  if (cache && mtime === cacheMtime && Date.now() - cacheAt < cacheMs) return cache;
-  const items = readDisk();
-  if (!mtime) writeJson(file, { items });
-  remember(items);
-  return items;
+  if (cache && file === cacheFile && mtime === cacheMtime && Date.now() - cacheAt < cacheWindow()) return cache;
+  const book = readBook();
+  if (!mtime) writeJson(file, { items: book.items, sales: book.sales, shop: book.shop });
+  remember(book.items);
+  return book.items;
 }
 
-function save(items) {
-  writeJson(file, { items });
-  remember(items);
+function writeBook(book) {
+  const closed = book.sales.filter((sale) => sale.open <= 0).slice(-200);
+  const open = book.sales.filter((sale) => sale.open > 0);
+  writeJson(catalogFile(), { items: book.items, sales: [...open, ...closed], shop: shopRecord(book.shop) });
+  remember(book.items);
 }
 
-function withCatalog(change) {
+function withBook(change) {
+  const file = catalogFile();
   const lock = `${file}.lock`;
   const started = Date.now();
   let fd;
@@ -71,9 +86,9 @@ function withCatalog(change) {
     }
   }
   try {
-    const items = readDisk();
-    const next = change(items);
-    save(next);
+    const book = readBook();
+    const next = change(book);
+    writeBook(next);
     return next;
   } finally {
     fs.closeSync(fd);
@@ -153,8 +168,118 @@ function normalize(body, current) {
   };
 }
 
+export function readCatalog() {
+  return load().map((item) => ({ ...item }));
+}
+
+function withCatalog(change) {
+  return withBook((book) => {
+    book.items = change(book.items);
+    return book;
+  }).items;
+}
+
+function roundQty(value) {
+  return Math.round(Number(value) * 1000) / 1000;
+}
+
+function fail(status, message, stock) {
+  const error = new Error(message);
+  error.status = status;
+  if (Number.isFinite(stock)) error.stock = stock;
+  return error;
+}
+
+function quantityOf(body) {
+  const quantity = roundQty(body?.quantity);
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1000) throw fail(400, "quantity required");
+  return quantity;
+}
+
+function sellableRow(book, id) {
+  const index = book.items.findIndex((row) => row.id === id);
+  if (index < 0) throw fail(404, "not found");
+  const item = book.items[index];
+  if (item.price == null || !Number.isFinite(Number(item.stock))) throw fail(400, "not sellable");
+  return { index, item };
+}
+
+export function sellItem(id, quantity, lineId) {
+  const qty = quantityOf({ quantity });
+  const key = String(lineId || "");
+  let result = null;
+  withBook((book) => {
+    const { index, item } = sellableRow(book, id);
+    if (key) {
+      const existing = book.sales.find((sale) => sale.lineId === key);
+      if (existing) {
+        result = { id: item.id, stock: Number(item.stock), quantity: existing.quantity, saleId: existing.id };
+        return book;
+      }
+    }
+    const next = roundQty(Number(item.stock) - qty);
+    if (next < 0) throw fail(409, "not enough stock", Number(item.stock));
+    book.items[index] = { ...item, stock: next };
+    const saleId = randomUUID();
+    book.sales.push({ id: saleId, itemId: id, lineId: key, quantity: qty, open: qty, returns: [] });
+    result = { id, stock: next, quantity: qty, saleId };
+    return book;
+  });
+  return result;
+}
+
+export function returnItem(id, quantity, saleId, lineId) {
+  const qty = quantityOf({ quantity });
+  const key = String(lineId || "");
+  if (!saleId || !key) throw fail(400, "sale required");
+  let result = null;
+  withBook((book) => {
+    const { index, item } = sellableRow(book, id);
+    const sale = book.sales.find((row) => row.id === saleId && row.itemId === id);
+    if (!sale) throw fail(409, "nothing to return", Number(item.stock));
+    sale.returns = Array.isArray(sale.returns) ? sale.returns : [];
+    if (sale.returns.includes(key)) {
+      result = { id: item.id, stock: Number(item.stock), quantity: qty, saleId };
+      return book;
+    }
+    if (roundQty(sale.open) + 1e-9 < qty) throw fail(409, "nothing to return", Number(item.stock));
+    sale.open = roundQty(sale.open - qty);
+    sale.returns.push(key);
+    const next = roundQty(Number(item.stock) + qty);
+    book.items[index] = { ...item, stock: next };
+    result = { id, stock: next, quantity: qty, saleId };
+    return book;
+  });
+  return result;
+}
+
+const UPI_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{1,255}@[a-zA-Z][a-zA-Z0-9]{1,63}$/;
+
+function shopRecord(value) {
+  return {
+    upiId: String(value?.upiId || "").trim(),
+    payee: String(value?.payee || "").trim().slice(0, 40),
+  };
+}
+
+export function readShop() {
+  return shopRecord(readBook().shop);
+}
+
+export function saveShop(body) {
+  const shop = shopRecord(body);
+  if (shop.upiId && !UPI_ID.test(shop.upiId)) throw fail(400, "UPI ID should look like shop@bank");
+  let saved = null;
+  withBook((book) => {
+    book.shop = shop;
+    saved = shopRecord(book.shop);
+    return book;
+  });
+  return saved;
+}
+
 function requireOwner(req, res) {
-  const owner = bearer(req, secret);
+  const owner = bearer(req, process.env.JWT_SECRET || "");
   if (!owner?.sub) {
     send(res, 401, { error: "login required" });
     return null;
@@ -167,6 +292,16 @@ export function createCatalogServer() {
     const url = new URL(req.url || "/", "http://localhost");
     if (url.pathname === "/health") {
       send(res, 200, { ok: true, role: "catalog", instance });
+      return;
+    }
+    if (url.pathname === "/shop" && req.method === "GET") {
+      send(res, 200, readShop());
+      return;
+    }
+    if (url.pathname === "/shop" && req.method === "PUT") {
+      if (!requireOwner(req, res)) return;
+      readBody(req).then((body) => send(res, 200, saveShop(body)))
+        .catch((error) => send(res, error.status || 400, { error: error.message || "bad request" }));
       return;
     }
     if (url.pathname === "/items" && req.method === "GET") {
@@ -214,6 +349,21 @@ export function createCatalogServer() {
         });
         send(res, 200, saved);
       }).catch((error) => send(res, error.status || 400, { error: error.message || "bad request" }));
+      return;
+    }
+    const movement = url.pathname.match(/^\/items\/([^/]+)\/(sale|return)$/);
+    if (movement && req.method === "POST") {
+      const id = decodeURIComponent(movement[1]);
+      const selling = movement[2] === "sale";
+      readBody(req).then((body) => {
+        const saved = selling
+          ? sellItem(id, body.quantity, body.lineId)
+          : returnItem(id, body.quantity, body.saleId, body.lineId);
+        send(res, 200, saved);
+      }).catch((error) => send(res, error.status || 400, {
+        error: error.message || "bad request",
+        ...(Number.isFinite(error.stock) ? { stock: error.stock } : {}),
+      }));
       return;
     }
     if (one && req.method === "DELETE") {

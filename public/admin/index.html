@@ -33,6 +33,18 @@
     </section>
 
     <section id="desk" hidden>
+      <form id="shop-form" class="card">
+        <h2>Shop UPI</h2>
+        <p class="hint">This is the ID a customer’s phone pays when they scan the bill. Razorpay, when its test keys are set, is a separate checkout and settles to the Razorpay account.</p>
+        <div class="grid">
+          <label>UPI ID <input name="upiId" placeholder="shop@okaxis" autocomplete="off" spellcheck="false"></label>
+          <label>Name on the payment <input name="payee" placeholder="Voice shopper" maxlength="40"></label>
+        </div>
+        <div class="row">
+          <button type="submit">Save UPI</button>
+        </div>
+        <p id="shop-status" class="hint" role="status"></p>
+      </form>
       <form id="item-form" class="card">
         <h2 id="form-title">Add item</h2>
         <input type="hidden" name="id">

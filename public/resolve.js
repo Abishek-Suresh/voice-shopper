@@ -870,7 +870,19 @@ function isBillAsk(text) {
   ]);
 }
 
+function isPaidAsk(text) {
+  return matchesAny(text, [
+    /\b(i have |i've |i )?paid\b/,
+    /\bpayment (done|complete|completed|received)\b/,
+    /\bupi (done|paid|success)\b/,
+    /\bpanam (katti|pottuten|potuten)\b/,
+    /\bpaise de diye\b/,
+    /\bpayment ho gaya\b/,
+  ]);
+}
+
 function isPayAsk(text) {
+  if (isPaidAsk(text)) return false;
   return matchesAny(text, [
     /\bhow (do i |to )?pay\b/,
     /\bpayment\b/,
@@ -978,10 +990,10 @@ function catalogSummary(lang, section) {
 }
 
 function helpLine(lang) {
-  const en = "I can find a grocery item's aisle, check stock and price, list what is in the store, build your bill, and show a UPI code. Speak an item name - for example onion, vengayam, pyaaz, ullipaya, or eerulli - in English, Tamil, Hindi, Malayalam, Telugu, or Kannada. I am not a language product; say the grocery you need.";
+  const en = "I can find a grocery item's aisle, check stock and price, list what is in the store, build your bill, and take payment with Razorpay. Speak an item name - for example onion, vengayam, pyaaz, ullipaya, or eerulli - in English, Tamil, Hindi, Malayalam, Telugu, or Kannada. I am not a language product; say the grocery you need.";
   if (lang === "ta") {
     return {
-      say: "நான் பொருளின் இடம், ஸ்டாக், விலை சொல்லுவேன். கடையில் என்ன இருக்கு, பில், UPI எல்லாம் உதவும். வெங்காயம், பால், அரிசி மாதிரி ஒரு பொருள் சொல்லுங்க. English, தமிழ், Hindi-ல பேசலாம். Hindiன்னு மட்டும் சொன்னா பொருள் இல்லை — என்ன வேணுமோ அதை சொல்லுங்க.",
+      say: "நான் பொருளின் இடம், ஸ்டாக், விலை சொல்லுவேன். கடையில் என்ன இருக்கு, பில், Razorpay பணம் எல்லாம் உதவும். வெங்காயம், பால், அரிசி மாதிரி ஒரு பொருள் சொல்லுங்க. English, தமிழ், Hindi-ல பேசலாம். Hindiன்னு மட்டும் சொன்னா பொருள் இல்லை — என்ன வேணுமோ அதை சொல்லுங்க.",
       en,
       location: null,
       added: null,
@@ -989,7 +1001,7 @@ function helpLine(lang) {
   }
   if (lang === "hi") {
     return {
-      say: "मैं चीज़ का गलियारा, स्टॉक और भाव बता सकता हूँ. दुकान में क्या है, बिल, और UPI कोड भी। प्याज, दूध, चावल जैसी कोई चीज़ बोलो — अंग्रेज़ी, तमिल या हिंदी में। सिर्फ़ “हिंदी” बोलने से काम नहीं चलेगा; जो खरीदना है वो बोलो.",
+      say: "मैं चीज़ का गलियारा, स्टॉक और भाव बता सकता हूँ. दुकान में क्या है, बिल, और Razorpay भुगतान भी। प्याज, दूध, चावल जैसी कोई चीज़ बोलो — अंग्रेज़ी, तमिल या हिंदी में। सिर्फ़ “हिंदी” बोलने से काम नहीं चलेगा; जो खरीदना है वो बोलो.",
       en,
       location: null,
       added: null,
@@ -997,7 +1009,7 @@ function helpLine(lang) {
   }
   if (lang === "ml") {
     return {
-      say: "ഞാൻ സാധനത്തിന്റെ വരി, സ്റ്റോക്ക്, വില പറയാം. കടയിൽ എന്തുണ്ട്, ബിൽ, UPI കോഡ് എല്ലാം സഹായിക്കും. സവാള, പാൽ, അരി പോലെ ഒരു സാധനം പറയൂ — ഇംഗ്ലീഷ്, തമിഴ്, ഹിന്ദി അല്ലെങ്കിൽ മലയാളത്തിൽ.",
+      say: "ഞാൻ സാധനത്തിന്റെ വരി, സ്റ്റോക്ക്, വില പറയാം. കടയിൽ എന്തുണ്ട്, ബിൽ, Razorpay പണമടയ്ക്കലും സഹായിക്കും. സവാള, പാൽ, അരി പോലെ ഒരു സാധനം പറയൂ — ഇംഗ്ലീഷ്, തമിഴ്, ഹിന്ദി അല്ലെങ്കിൽ മലയാളത്തിൽ.",
       en,
       location: null,
       added: null,
@@ -1005,7 +1017,7 @@ function helpLine(lang) {
   }
   if (lang === "te") {
     return {
-      say: "నేను సామాను వరుస, స్టాక్, ధర చెబుతాను. దుకాణంలో ఏముంది, బిల్లు, UPI కోడ్ కూడా. ఉల్లిపాయ, పాలు, బియ్యం లాంటి సామాను చెప్పండి — ఇంగ్లీష్, తెలుగు, కన్నడలో.",
+      say: "నేను సామాను వరుస, స్టాక్, ధర చెబుతాను. దుకాణంలో ఏముంది, బిల్లు, Razorpay చెల్లింపు కూడా. ఉల్లిపాయ, పాలు, బియ్యం లాంటి సామాను చెప్పండి — ఇంగ్లీష్, తెలుగు, కన్నడలో.",
       en,
       location: null,
       added: null,
@@ -1013,7 +1025,7 @@ function helpLine(lang) {
   }
   if (lang === "kn") {
     return {
-      say: "ನಾನು ಸಾಮಾನಿನ ಸಾಲು, ಸ್ಟಾಕ್, ಬೆಲೆ ಹೇಳುತ್ತೇನೆ. ಅಂಗಡಿಯಲ್ಲಿ ಏನಿದೆ, ಬಿಲ್, UPI ಕೋಡ್ ಕೂಡ. ಈರುಳ್ಳಿ, ಹಾಲು, ಅಕ್ಕಿ ಹೇಳಿ — ಇಂಗ್ಲಿಷ್, ತೆಲುಗು ಅಥವಾ ಕನ್ನಡದಲ್ಲಿ.",
+      say: "ನಾನು ಸಾಮಾನಿನ ಸಾಲು, ಸ್ಟಾಕ್, ಬೆಲೆ ಹೇಳುತ್ತೇನೆ. ಅಂಗಡಿಯಲ್ಲಿ ಏನಿದೆ, ಬಿಲ್, Razorpay ಪಾವತಿ ಕೂಡ. ಈರುಳ್ಳಿ, ಹಾಲು, ಅಕ್ಕಿ ಹೇಳಿ — ಇಂಗ್ಲಿಷ್, ತೆಲುಗು ಅಥವಾ ಕನ್ನಡದಲ್ಲಿ.",
       en,
       location: null,
       added: null,
@@ -1042,39 +1054,62 @@ function greetLine(lang) {
   return { say: en, en, location: null, added: null };
 }
 
+function paidReceipt(lang, session) {
+  if (!billTotal(session)) {
+    const en = "The bill is empty.";
+    if (lang === "ta") return { say: "பில் காலி.", en, location: null, added: null, settled: false };
+    if (lang === "hi") return { say: "बिल खाली है.", en, location: null, added: null, settled: false };
+    if (lang === "ml") return { say: "ബിൽ ശൂന്യമാണ്.", en, location: null, added: null, settled: false };
+    if (lang === "te") return { say: "బిల్లు ఖాళీగా ఉంది.", en, location: null, added: null, settled: false };
+    if (lang === "kn") return { say: "ಬಿಲ್ ಖಾಲಿ ಇದೆ.", en, location: null, added: null, settled: false };
+    return { say: en, en, location: null, added: null, settled: false };
+  }
+  session.bill = [];
+  session.pending = null;
+  session.openParentId = null;
+  session.queue = [];
+  const en = "Payment received. The bill is paid.";
+  if (lang === "ta") return { say: "பணம் வந்துடுச்சு. பில் முடிஞ்சிருச்சு.", en, location: null, added: null, settled: true };
+  if (lang === "hi") return { say: "भुगतान हो गया. बिल भर दिया.", en, location: null, added: null, settled: true };
+  if (lang === "ml") return { say: "പണം കിട്ടി. ബിൽ അടച്ചു.", en, location: null, added: null, settled: true };
+  if (lang === "te") return { say: "చెల్లింపు అయింది. బిల్లు అయిపోయింది.", en, location: null, added: null, settled: true };
+  if (lang === "kn") return { say: "ಪಾವತಿ ಆಯಿತು. ಬಿಲ್ ಆಯಿತು.", en, location: null, added: null, settled: true };
+  return { say: en, en, location: null, added: null, settled: true };
+}
+
 function payLine(lang, session) {
   const total = billTotal(session);
   const en = total
-    ? `Your total is ${total} rupees. Scan the UPI code on the bill to pay.`
-    : "Add items to the bill, then scan the UPI code to pay.";
+    ? `Your total is ${total} rupees. Tap Pay with Razorpay. UPI, card, or netbanking.`
+    : "Add items to the bill, then tap Pay with Razorpay.";
   if (lang === "ta") {
     const say = total
-      ? `மொத்தம் ${total} ரூபாய். பில்லில் இருக்கும் UPI குறியீட்டை ஸ்கேன் பண்ணுங்க.`
-      : "முதலில் பில்லில் பொருள் சேருங்க. பிறகு UPI குறியீட்டை ஸ்கேன் பண்ணலாம்.";
+      ? `மொத்தம் ${total} ரூபாய். Razorpay-ல பணம் கட்டுங்க. UPI, கார்டு, நெட்பேங்கிங் ஆகும்.`
+      : "முதலில் பில்லில் பொருள் சேருங்க. பிறகு Razorpay-ல பணம் கட்டலாம்.";
     return { say, en, location: null, added: null };
   }
   if (lang === "hi") {
     const say = total
-      ? `कुल ${total} रुपये. बिल पर UPI कोड स्कैन करके भुगतान करें.`
-      : "पहले बिल में चीज़ जोड़ें. फिर UPI कोड से भुगतान करें.";
+      ? `कुल ${total} रुपये. Razorpay से भुगतान करें. UPI, कार्ड या नेट बैंकिंग.`
+      : "पहले बिल में चीज़ जोड़ें. फिर Razorpay से भुगतान करें.";
     return { say, en, location: null, added: null };
   }
   if (lang === "ml") {
     const say = total
-      ? `ആകെ ${total} രൂപ. ബില്ലിലെ UPI കോഡ് സ്കാൻ ചെയ്ത് പണമടയ്ക്കൂ.`
-      : "ആദ്യം ബില്ലിൽ സാധനം ചേർക്കൂ. ശേഷം UPI കോഡ് സ്കാൻ ചെയ്യൂ.";
+      ? `ആകെ ${total} രൂപ. Razorpay-ൽ പണമടയ്ക്കൂ. UPI, കാർഡ്, നെറ്റ് ബാങ്കിങ്.`
+      : "ആദ്യം ബില്ലിൽ സാധനം ചേർക്കൂ. ശേഷം Razorpay-ൽ പണമടയ്ക്കൂ.";
     return { say, en, location: null, added: null };
   }
   if (lang === "te") {
     const say = total
-      ? `మొత్తం ${total} రూపాయలు. బిల్లులోని UPI కోడ్ స్కాన్ చేసి చెల్లించండి.`
-      : "ముందు బిల్లులో సామాను చేర్చండి. తర్వాత UPI కోడ్ స్కాన్ చేయండి.";
+      ? `మొత్తం ${total} రూపాయలు. Razorpay తో చెల్లించండి. UPI, కార్డు, నెట్ బ్యాంకింగ్.`
+      : "ముందు బిల్లులో సామాను చేర్చండి. తర్వాత Razorpay తో చెల్లించండి.";
     return { say, en, location: null, added: null };
   }
   if (lang === "kn") {
     const say = total
-      ? `ಒಟ್ಟು ${total} ರೂಪಾಯಿ. ಬಿಲ್ಲಿನ UPI ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಪಾವತಿಸಿ.`
-      : "ಮೊದಲು ಬಿಲ್ಲಿಗೆ ಸಾಮಾನು ಸೇರಿಸಿ. ನಂತರ UPI ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.";
+      ? `ಒಟ್ಟು ${total} ರೂಪಾಯಿ. Razorpay ನಲ್ಲಿ ಪಾವತಿಸಿ. UPI, ಕಾರ್ಡ್, ನೆಟ್ ಬ್ಯಾಂಕಿಂಗ್.`
+      : "ಮೊದಲು ಬಿಲ್ಲಿಗೆ ಸಾಮಾನು ಸೇರಿಸಿ. ನಂತರ Razorpay ನಲ್ಲಿ ಪಾವತಿಸಿ.";
     return { say, en, location: null, added: null };
   }
   return { say: en, en, location: null, added: null };
@@ -1204,6 +1239,7 @@ export function detectIntent(raw, text, hits, session) {
   if (isBrowse(spoken) || isBrowse(normalized)) {
     return { intent: "browse", entities: { section: sectionOf(spoken) || sectionOf(normalized) } };
   }
+  if (isPaidAsk(spoken) || isPaidAsk(normalized)) return { intent: "paid", entities: {} };
   if (isPayAsk(spoken) || isPayAsk(normalized)) return { intent: "pay", entities: {} };
   if (isBillAsk(spoken) || isBillAsk(normalized)) return { intent: "bill", entities: {} };
   if (found.length && (isPriceAsk(spoken) || isPriceAsk(normalized))) {
@@ -1240,6 +1276,61 @@ function addedLine(lang) {
   if (lang === "te") return "బిల్లులో చేర్చాను.";
   if (lang === "kn") return "ಬಿಲ್ಲಿಗೆ ಸೇರಿಸಿದೆ.";
   return "Added to the bill.";
+}
+
+function listedItem(item) {
+  return catalog.find((row) => row.id === item.id) || item;
+}
+
+export function shortageReply(item, lang) {
+  const live = listedItem(item);
+  const unit = live.byWeight ? "kg" : live.unit;
+  const left = live.stock;
+  const name = local(spokenName, live.id, lang);
+  const en = `Only ${left} ${unit} of ${live.name} is left. How much do you need?`;
+  if (lang === "ta") return { say: `${name} ${left} ${unit} மட்டுமே இருக்கு. எவ்வளவு வேணும்?`, en, location: live, added: null };
+  if (lang === "hi") return { say: `${name} सिर्फ़ ${left} ${unit} बचा है. कितना चाहिए?`, en, location: live, added: null };
+  if (lang === "ml") return { say: `${name} ${left} ${unit} മാത്രമേ ഉള്ളൂ. എത്ര വേണം?`, en, location: live, added: null };
+  if (lang === "te") return { say: `${name} ${left} ${unit} మాత్రమే ఉంది. ఎంత కావాలి?`, en, location: live, added: null };
+  if (lang === "kn") return { say: `${name} ${left} ${unit} ಮಾತ್ರ ಉಳಿದಿದೆ. ಎಷ್ಟು ಬೇಕು?`, en, location: live, added: null };
+  return { say: en, en, location: live, added: null };
+}
+
+function enoughStock(item, amount) {
+  const live = catalog.find((row) => row.id === item.id);
+  const stock = Number((live || item).stock);
+  if (!Number.isFinite(stock)) return !live;
+  return stock + 1e-9 >= amount;
+}
+
+function noneLeft(item) {
+  const stock = Number(listedItem(item).stock);
+  return Number.isFinite(stock) && stock <= 0;
+}
+
+export function unrecordedReply(item, lang) {
+  const live = item ? listedItem(item) : null;
+  const name = live ? local(spokenName, live.id, lang) : "";
+  const en = live
+    ? `${live.name} was left off the bill. The stock did not change.`
+    : "That was left off the bill. The stock did not change.";
+  if (lang === "ta") return { say: live ? `${name} பில்லில் சேர்க்கல. ஸ்டாக் மாறல.` : en, en, location: live, added: null };
+  if (lang === "hi") return { say: live ? `${name} बिल में नहीं जोड़ा. स्टॉक नहीं बदला.` : en, en, location: live, added: null };
+  if (lang === "ml") return { say: live ? `${name} ബില്ലിൽ ചേർത്തില്ല. സ്റ്റോക്ക് മാറിയില്ല.` : en, en, location: live, added: null };
+  if (lang === "te") return { say: live ? `${name} బిల్లులో చేర్చలేదు. స్టాక్ మారలేదు.` : en, en, location: live, added: null };
+  if (lang === "kn") return { say: live ? `${name} ಬಿಲ್ಲಿಗೆ ಸೇರಿಸಲಿಲ್ಲ. ಸ್ಟಾಕ್ ಬದಲಾಗಲಿಲ್ಲ.` : en, en, location: live, added: null };
+  return { say: en, en, location: live, added: null };
+}
+
+export function noteIfFinished(result, item, stock, lang) {
+  if (!result || !(Number(stock) <= 0)) return result;
+  const gone = outOfStock(listedItem(item), lang);
+  return {
+    ...result,
+    say: `${result.say} ${gone.say}`.trim(),
+    en: `${result.en} ${gone.en}`.trim(),
+    location: gone.location,
+  };
 }
 
 function quantityAsk(lang) {
@@ -1308,9 +1399,10 @@ function billSpeech(lines, lang) {
 function lineFor(item, qty) {
   const amount = qty?.amount || 1;
   const unit = item.byWeight ? "kg" : item.unit;
-  const total = item.price * amount;
+  const total = Math.round(item.price * amount * 100) / 100;
   return {
     id: item.id,
+    lineId: globalThis.crypto?.randomUUID?.() || `line-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     name: item.name,
     amount,
     unit,
@@ -1359,9 +1451,10 @@ function brandsOf(item) {
 }
 
 function inStock(item) {
-  const options = sellableDescendants(item);
-  if (!sellable(item) && options.length) return options.some((kid) => kid.stock > 0);
-  return item.stock > 0;
+  const live = listedItem(item);
+  const options = sellableDescendants(live);
+  if (!sellable(live) && options.length) return options.some((kid) => Number(kid.stock) > 0);
+  return Number(live.stock) > 0;
 }
 
 function outOfStock(item, lang) {
@@ -1419,7 +1512,7 @@ export function resolveUtterance(raw, session) {
   const intent = detectIntent(raw, text || raw, hits, session);
 
   if (session.pending?.stage === "qty" || session.pending?.stage === "bill") {
-    if (["browse", "help", "greet", "aside", "bill", "pay", "cancel", "clear_bill", "remove", "find", "unknown_item"].includes(intent.intent)) {
+    if (["browse", "help", "greet", "aside", "bill", "pay", "paid", "cancel", "clear_bill", "remove", "find", "unknown_item"].includes(intent.intent)) {
       session.pending = null;
     } else if (intent.intent === "pending_answer" || shortAnswer || spokenAmount(text) != null || (!looking && (isYes(text) || isNo(text)))) {
       return answerPending(session, text, lang);
@@ -1499,7 +1592,8 @@ export function resolveUtterance(raw, session) {
     return helpLine(session.language);
   }
   if (intent.intent === "browse") return catalogSummary(lang, intent.entities.section || "");
-  if (intent.intent === "pay") return payLine(lang, session);
+  if (intent.intent === "paid") return paidReceipt(lang, session);
+  if (intent.intent === "pay") return { ...payLine(lang, session), pay: billTotal(session) > 0 };
   if (intent.intent === "bill") {
     return {
       say: billSpeech(session.bill, lang),
@@ -1577,12 +1671,27 @@ function answerPending(session, text, lang) {
         added: null,
       };
     }
+    if (!enoughStock(item, amount)) {
+      if (noneLeft(item)) {
+        session.pending = null;
+        return outOfStock(listedItem(item), lang);
+      }
+      return shortageReply(item, lang);
+    }
     pending.stage = "bill";
     pending.amount = amount;
     return confirmQuestion(item, amount, lang);
   }
   if (!mangledBillYes(text)) {
     return confirmQuestion(item, pending.amount, lang);
+  }
+  if (!enoughStock(item, pending.amount)) {
+    if (noneLeft(item)) {
+      session.pending = null;
+      return outOfStock(listedItem(item), lang);
+    }
+    session.pending = holdForQuantity(item);
+    return shortageReply(item, lang);
   }
   const added = lineFor(item, { amount: pending.amount });
   session.bill.push(added);
@@ -1676,11 +1785,16 @@ export function billTotal(session) {
   return session.bill.reduce((sum, line) => sum + line.total, 0);
 }
 
-export const UPI_VPA = "voiceshopper@upi";
-
-export function upiLink(amount) {
-  if (!amount) return "";
-  return `upi://pay?pa=${UPI_VPA}&pn=${encodeURIComponent("Voice shopper")}&am=${amount}&cu=INR`;
+export function upiLink(amount, vpa = "", payee = "") {
+  const id = String(vpa || "").trim();
+  const rupees = Math.round(Number(amount) * 100) / 100;
+  if (!id || !(rupees > 0)) return "";
+  const am = rupees.toFixed(2);
+  const base = `upi://pay?pa=${id}&am=${am}&cu=INR`;
+  const name = String(payee || "").trim();
+  if (!name) return base;
+  const withName = `upi://pay?pa=${id}&pn=${encodeURIComponent(name)}&am=${am}&cu=INR`;
+  return withName.length <= 80 ? withName : base;
 }
 
 function stalled(stage, result) {

@@ -1,5 +1,5 @@
-import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, scoreResult, needsAssist } from "./resolve.js";
-import { replaceCatalog } from "./catalog.js";
+import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, scoreResult, needsAssist, shortageReply, noteIfFinished, unrecordedReply } from "./resolve.js";
+import { catalog, replaceCatalog, setStock } from "./catalog.js";
 import { qrSvg } from "./qr.js";
 
 const SESSION_KEY = "voice-shopper-session";
@@ -52,11 +52,18 @@ const bill = document.querySelector("#bill");
 const empty = document.querySelector("#empty");
 const total = document.querySelector("#total");
 const pay = document.querySelector("#pay");
+const payBtn = document.querySelector("#pay-btn");
+const upiPaid = document.querySelector("#upi-paid");
+const payNote = document.querySelector("#pay-note");
 const qr = document.querySelector("#qr");
+const upiId = document.querySelector("#upi-id");
 const cloud = document.querySelector("#cloud");
 const title = document.querySelector("#title");
 const earBoard = document.querySelector("#ear");
 
+let razorpayReady = false;
+let shopPay = { upiId: "", payee: "" };
+let paying = false;
 let recognition = null;
 let speaking = false;
 let starting = false;
@@ -268,8 +275,122 @@ async function runWisprLoop() {
 }
 
 function rupees(value) {
-  return `₹${value}`;
+  const rounded = Math.round(Number(value) * 100) / 100;
+  if (!Number.isFinite(rounded)) return "₹0";
+  return Number.isInteger(rounded) ? `₹${rounded}` : `₹${rounded.toFixed(2)}`;
 }
+
+function loadCheckout() {
+  if (globalThis.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Razorpay checkout did not load"));
+    document.head.append(script);
+  });
+}
+
+function paidLine(lang) {
+  const en = "Payment received. The bill is paid.";
+  const say = {
+    ta: "பணம் வந்துடுச்சு. பில் முடிஞ்சிருச்சு.",
+    hi: "भुगतान हो गया. बिल भर दिया.",
+    ml: "പണം കിട്ടി. ബിൽ അടച്ചു.",
+    te: "చెల్లింపు అయింది. బిల్లు అయిపోయింది.",
+    kn: "ಪಾವತಿ ಆಯಿತು. ಬಿಲ್ ಆಯಿತು.",
+  }[lang] || en;
+  return { say, en };
+}
+
+function settlePaidBill() {
+  session.bill = [];
+  session.pending = null;
+  session.openParentId = null;
+  session.queue = [];
+  saveSession();
+  renderBill();
+  const line = paidLine(session.language);
+  showTurn("Paid", line);
+  speak(line.say, line.en, session.language);
+}
+
+async function startPayment() {
+  if (paying || !session.bill.length) return;
+  if (!razorpayReady) {
+    if (!shopPay.upiId) payNote.textContent = "Razorpay test keys are not on this shop yet.";
+    return;
+  }
+  paying = true;
+  renderBill();
+  try {
+    const response = await fetch("/api/pay/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lines: session.bill.map((line) => ({ id: line.id, amount: line.amount })),
+      }),
+    });
+    const order = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(order.error || "Razorpay did not open the payment");
+    await loadCheckout();
+    const checkout = new globalThis.Razorpay({
+      key: order.keyId,
+      amount: order.amount,
+      currency: order.currency || "INR",
+      name: "Voice Shopper",
+      description: "Grocery bill",
+      order_id: order.orderId,
+      theme: { color: "#1f7a4d" },
+      handler: async (payment) => {
+        try {
+          const verified = await fetch("/api/pay/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              orderId: payment.razorpay_order_id,
+              paymentId: payment.razorpay_payment_id,
+              signature: payment.razorpay_signature,
+              lines: session.bill.map((line) => ({ id: line.id, amount: line.amount })),
+            }),
+          });
+          if (!verified.ok) throw new Error("payment was not verified");
+          paying = false;
+          settlePaidBill();
+        } catch (error) {
+          console.warn("razorpay", error);
+          paying = false;
+          renderBill();
+          payNote.textContent = "Razorpay received the payment, but this shop could not verify it. The bill is still open.";
+        }
+      },
+      modal: {
+        ondismiss: () => {
+          paying = false;
+          renderBill();
+        },
+      },
+    });
+    checkout.on("payment.failed", () => {
+      paying = false;
+      renderBill();
+      payNote.textContent = "Razorpay did not take the payment. The bill is still open.";
+    });
+    checkout.open();
+  } catch (error) {
+    console.warn("razorpay", error);
+    paying = false;
+    renderBill();
+    payNote.textContent = error.message || "Razorpay did not open the payment.";
+  }
+}
+
+payBtn?.addEventListener("click", () => startPayment());
+upiPaid?.addEventListener("click", () => {
+  if (!session.bill.length) return;
+  for (const line of session.bill) line.paid = true;
+  settlePaidBill();
+});
 
 function renderBill() {
   empty.classList.toggle("hidden", session.bill.length > 0);
@@ -289,8 +410,7 @@ function renderBill() {
       row.children[1].className = "bill-price";
       bill.append(row);
     }
-    let label = `${line.name} · ${line.amount} ${line.unit}`;
-    if (line.byWeight) label += " · per kg until weighed";
+    const label = `${line.name} · ${line.amount} ${line.unit}`;
     row.children[0].textContent = label;
     row.children[1].textContent = rupees(line.total);
     if (isNew) {
@@ -310,14 +430,35 @@ function renderBill() {
       total.classList.add("total-pop");
     }
   }
-  const link = upiLink(amount);
-  if (!link) {
+  if (!amount) {
     pay.classList.add("hidden");
-    qr.replaceChildren();
     return;
   }
   pay.classList.remove("hidden");
-  qr.innerHTML = qrSvg(link);
+  payBtn.disabled = paying || !razorpayReady;
+  payBtn.textContent = paying ? "Opening Razorpay…" : "Pay with Razorpay";
+  const link = upiLink(amount, shopPay.upiId, shopPay.payee || "Voice shopper");
+  if (link) {
+    try {
+      qr.innerHTML = qrSvg(link);
+      qr.hidden = false;
+    } catch {
+      qr.replaceChildren();
+      qr.hidden = true;
+    }
+    upiId.hidden = false;
+    upiId.textContent = shopPay.upiId;
+  } else {
+    qr.replaceChildren();
+    qr.hidden = true;
+    upiId.hidden = true;
+    upiId.textContent = "";
+  }
+  if (upiPaid) upiPaid.hidden = !link;
+  if (link && razorpayReady) payNote.textContent = "Scan the shop UPI, or pay with Razorpay. After the phone shows success, tap Paid by UPI.";
+  else if (link) payNote.textContent = "Scan the shop UPI. After the phone shows success, tap Paid by UPI.";
+  else if (razorpayReady) payNote.textContent = "UPI, card, or netbanking. Razorpay test mode does not charge a real account.";
+  else payNote.textContent = "Razorpay test keys are not on this shop yet.";
 }
 
 function markAisle(item) {
@@ -459,6 +600,10 @@ function showTurn(text, result) {
     step.textContent = "Help";
   } else if (/Bill\.|bill is empty/i.test(result.en)) {
     step.textContent = "Reading the bill";
+  } else if (result.settled) {
+    step.textContent = "Payment received";
+  } else if (/Razorpay|UPI code/i.test(result.en)) {
+    step.textContent = result.pay ? "Opening Razorpay" : "Waiting for items before payment";
   } else {
     step.textContent = "Listening for the next ask";
   }
@@ -836,6 +981,76 @@ function speak(say, en, lang) {
   run();
 }
 
+let stockEpoch = 0;
+
+function applyStock(id, stock) {
+  stockEpoch += 1;
+  setStock(id, stock);
+}
+
+async function postMovement(id, kind, body) {
+  const response = await fetch(`/api/catalog/items/${encodeURIComponent(id)}/${kind}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  return { response, payload };
+}
+
+async function syncStock(beforeLines) {
+  const finished = [];
+  const current = new Set(session.bill.map((line) => line.lineId).filter(Boolean));
+  const removed = beforeLines.filter((line) => line.sold && line.saleId && line.lineId && !line.paid && !current.has(line.lineId));
+  try {
+    for (const line of removed) {
+      const item = catalog.find((row) => row.id === line.id);
+      const { response, payload } = await postMovement(line.id, "return", {
+        quantity: line.amount,
+        saleId: line.saleId,
+        lineId: line.lineId,
+      });
+      if (response.ok) applyStock(line.id, payload.stock);
+      else {
+        session.bill.push(line);
+        return { finished, shortage: unrecordedReply(item, session.language) };
+      }
+    }
+    for (const line of [...session.bill]) {
+      if (line.sold) continue;
+      if (!line.lineId) line.lineId = globalThis.crypto?.randomUUID?.() || `line-${Date.now()}`;
+      const item = catalog.find((row) => row.id === line.id);
+      const { response, payload } = await postMovement(line.id, "sale", {
+        quantity: line.amount,
+        lineId: line.lineId,
+      });
+      if (response.ok) {
+        applyStock(line.id, payload.stock);
+        line.sold = true;
+        line.saleId = payload.saleId;
+        if (item && Number(payload.stock) <= 0) finished.push(item);
+        continue;
+      }
+      const index = session.bill.indexOf(line);
+      if (index >= 0) session.bill.splice(index, 1);
+      if (Number.isFinite(Number(payload.stock))) applyStock(line.id, payload.stock);
+      if (response.status === 409 && item && Number(item.stock) <= 0) {
+        session.pending = null;
+        return { finished, shortage: noteIfFinished({ say: "", en: "", location: item, added: null }, item, 0, session.language) };
+      }
+      if (response.status === 409 && item) {
+        session.pending = { item, stage: "qty", amount: null };
+        return { finished, shortage: shortageReply(item, session.language) };
+      }
+      return { finished, shortage: unrecordedReply(item, session.language) };
+    }
+  } catch (error) {
+    console.warn("stock", error);
+    return { finished, shortage: unrecordedReply(null, session.language) };
+  }
+  return { finished, shortage: null };
+}
+
 function stageOf() {
   if (session.pending?.stage === "qty") return "qty";
   if (session.pending?.stage === "bill") return "bill";
@@ -929,6 +1144,7 @@ async function handleTranscript(transcript, alternatives = []) {
   pending = "";
   handlingTurn = true;
   armPlayer();
+  const billBefore = session.bill.map((line) => ({ ...line }));
   const stage = stageOf();
   const priorLang = session.language;
   // Simple rule: regional speech → lock that language for bilingual reply + English line.
@@ -978,8 +1194,29 @@ async function handleTranscript(transcript, alternatives = []) {
     if (isRegionalLang(session.language) && result.en && result.say === result.en) {
       result = resolveUtterance(interpreted, session);
     }
+    if (result.settled) {
+      for (const line of billBefore) line.paid = true;
+    }
+    if (result.pay && shopPay.upiId && !razorpayReady) {
+      const total = billTotal(session);
+      const en = `Your total is ${total} rupees. Scan the UPI code on the bill. Then say paid.`;
+      const say = {
+        ta: `மொத்தம் ${total} ரூபாய். பில்லில் இருக்கும் UPI குறியீட்டை ஸ்கேன் பண்ணுங்க. பிறகு paid சொல்லுங்க.`,
+        hi: `कुल ${total} रुपये. बिल पर UPI कोड स्कैन करें. फिर paid बोलो.`,
+        ml: `ആകെ ${total} രൂപ. ബില്ലിലെ UPI കോഡ് സ്കാൻ ചെയ്യൂ. ശേഷം paid എന്ന് പറയൂ.`,
+        te: `మొత్తం ${total} రూపాయలు. బిల్లులోని UPI కోడ్ స్కాన్ చేయండి. తర్వాత paid అనండి.`,
+        kn: `ಒಟ್ಟು ${total} ರೂಪಾಯಿ. ಬಿಲ್ಲಿನ UPI ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ. ನಂತರ paid ಎಂದು ಹೇಳಿ.`,
+      }[session.language] || en;
+      result = { ...result, say, en, pay: false };
+    }
+    const stockUpdate = await syncStock(billBefore);
+    if (stockUpdate?.shortage) result = stockUpdate.shortage;
+    else if (result?.added && stockUpdate?.finished?.length) {
+      for (const item of stockUpdate.finished) result = noteIfFinished(result, item, 0, session.language);
+    }
     lastAsked = result.en || "";
     showTurn(picked.heard || text, result);
+    if (result.pay) startPayment();
     showPlace(result);
     renderBill();
     saveSession();
@@ -1088,6 +1325,8 @@ async function loadStatus() {
     const status = await response.json();
     wisprReady = Boolean(status.wispr);
     grokReady = Boolean(status.understand || status.grok);
+    razorpayReady = Boolean(status.razorpay);
+    if (session.bill.length) renderBill();
     cloud.textContent = status.message
       || (wisprReady
         ? (grokReady ? "Wispr + Grok ready" : "Wispr Flow ready")
@@ -1107,10 +1346,20 @@ if (session.bill.length) renderBill();
 if (session.pending?.stage === "qty") step.textContent = "How much do you need?";
 if (session.pending?.stage === "bill") step.textContent = "Add it to the bill?";
 async function refreshCatalog() {
+  const seen = stockEpoch;
   try {
-    const response = await fetch("/api/catalog/items");
-    if (!response.ok) return;
+    const [response, shopResponse] = await Promise.all([
+      fetch("/api/catalog/items"),
+      fetch("/api/catalog/shop"),
+    ]);
+    if (shopResponse.ok) {
+      const shop = await shopResponse.json();
+      shopPay = { upiId: String(shop.upiId || ""), payee: String(shop.payee || "") };
+      if (session.bill.length) renderBill();
+    }
+    if (!response.ok || seen !== stockEpoch) return;
     const payload = await response.json();
+    if (seen !== stockEpoch) return;
     replaceCatalog(payload.items);
   } catch {
     /* seed catalog remains the aisle list */

@@ -3,10 +3,12 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { catalog } from "./public/catalog.js";
+import { bearer } from "./services/lib/jwt.js";
+import { readCatalog, readShop, returnItem, saveShop, sellItem } from "./services/catalog/server.js";
 import { createBudget } from "./budget.js";
 
 dns.setDefaultResultOrder("ipv4first");
@@ -80,6 +82,7 @@ function speechStatus() {
     grok,
     gemini,
     understand,
+    razorpay: razorpayReady(),
     budget: budget.snapshot(),
     message,
   };
@@ -115,7 +118,7 @@ function understandSystemPrompt(stageHint, language, situation) {
     "- Hindi list of the shop (kya kya hai, kaun kaun se items hain, dukaan mein kya hai, store mein kya saman hai) → what is in the store",
     "- help → help",
     "- bill → what is on my bill",
-    "- pay → pay with upi",
+    "- pay → pay",
     "- clear → clear bill",
     "- remove → remove onion   (use a catalog alias)",
     "- unknown grocery not in catalog → where is the mango   (keep the asked name)",
@@ -424,6 +427,83 @@ async function synthesize(text, lang) {
   throw lastError || new Error("speech failed");
 }
 
+function razorpayReady() {
+  return Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+}
+
+function payError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+function billPaise(lines) {
+  if (!Array.isArray(lines) || !lines.length || lines.length > 40) throw payError(400, "bill required");
+  const items = readCatalog();
+  let paise = 0;
+  const summary = [];
+  for (const line of lines) {
+    const item = items.find((row) => row.id === line?.id);
+    const amount = Math.round(Number(line?.amount) * 1000) / 1000;
+    if (!item || item.price == null || !Number.isFinite(amount) || amount <= 0 || amount > 1000) {
+      throw payError(400, "bill required");
+    }
+    const linePaise = Math.round(Number(item.price) * amount * 100);
+    if (linePaise < 1) throw payError(400, "bill required");
+    paise += linePaise;
+    summary.push(`${item.name} ${amount}`);
+  }
+  if (paise < 100) throw payError(400, "minimum one rupee");
+  return { paise, summary: summary.join(", ").slice(0, 240) };
+}
+
+const issuedOrders = new Map();
+
+function rememberOrder(orderId, paise) {
+  const now = Date.now();
+  for (const [id, row] of issuedOrders) {
+    if (now - row.at > 30 * 60 * 1000) issuedOrders.delete(id);
+  }
+  issuedOrders.set(orderId, { paise, at: now });
+}
+
+async function createRazorpayOrder(lines) {
+  const { paise, summary } = billPaise(lines);
+  if (!razorpayReady()) throw payError(503, "Razorpay test keys are not set");
+  const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64");
+  const response = await fetch("https://api.razorpay.com/v1/orders", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${auth}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      amount: paise,
+      currency: "INR",
+      receipt: `vs${Date.now()}`.slice(0, 40),
+      notes: { bill: summary },
+    }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.id) throw payError(502, "Razorpay did not open the payment");
+  rememberOrder(payload.id, paise);
+  return {
+    keyId: process.env.RAZORPAY_KEY_ID,
+    orderId: payload.id,
+    amount: payload.amount,
+    currency: payload.currency || "INR",
+  };
+}
+
+function paymentMatches(orderId, paymentId, signature) {
+  const expected = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET || "")
+    .update(`${orderId}|${paymentId}`)
+    .digest("hex");
+  const given = Buffer.from(String(signature || ""));
+  const wanted = Buffer.from(expected);
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+
 function readJson(req, maxBytes = 1_000_000) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -470,6 +550,71 @@ const server = http.createServer((req, res) => {
     send(res, 200, JSON.stringify({ ok: true, role: "shopper" }), "application/json; charset=utf-8");
     return;
   }
+  const movement = url.pathname.match(/^\/api\/catalog\/items\/([^/]+)\/(sale|return)$/);
+  if (movement && req.method === "POST") {
+    const id = decodeURIComponent(movement[1]);
+    const selling = movement[2] === "sale";
+    readJson(req)
+      .then((body) => (selling
+        ? sellItem(id, body.quantity, body.lineId)
+        : returnItem(id, body.quantity, body.saleId, body.lineId)))
+      .then((saved) => send(res, 200, JSON.stringify(saved), "application/json; charset=utf-8"))
+      .catch((error) => {
+        send(res, error.status || 400, JSON.stringify({
+          error: error.message || "bad request",
+          ...(Number.isFinite(error.stock) ? { stock: error.stock } : {}),
+        }), "application/json; charset=utf-8");
+      });
+    return;
+  }
+
+  if (url.pathname === "/api/catalog/shop" && req.method === "GET") {
+    send(res, 200, JSON.stringify(readShop()), "application/json; charset=utf-8");
+    return;
+  }
+  if (url.pathname === "/api/catalog/shop" && req.method === "PUT") {
+    if (!bearer(req, process.env.JWT_SECRET || "")?.sub) {
+      send(res, 401, JSON.stringify({ error: "login required" }), "application/json; charset=utf-8");
+      return;
+    }
+    readJson(req)
+      .then((body) => send(res, 200, JSON.stringify(saveShop(body)), "application/json; charset=utf-8"))
+      .catch((error) => send(res, error.status || 400, JSON.stringify({ error: error.message || "bad request" }), "application/json; charset=utf-8"));
+    return;
+  }
+
+  if (url.pathname === "/api/catalog/items" && req.method === "GET") {
+    send(res, 200, JSON.stringify({ items: readCatalog() }), "application/json; charset=utf-8");
+    return;
+  }
+
+  if (url.pathname === "/api/pay/order" && req.method === "POST") {
+    readJson(req)
+      .then((body) => createRazorpayOrder(body.lines))
+      .then((order) => send(res, 200, JSON.stringify(order), "application/json; charset=utf-8"))
+      .catch((error) => send(res, error.status || 502, JSON.stringify({ error: error.message || "payment failed" }), "application/json; charset=utf-8"));
+    return;
+  }
+
+  if (url.pathname === "/api/pay/verify" && req.method === "POST") {
+    readJson(req)
+      .then((body) => {
+        if (!razorpayReady()) throw payError(503, "Razorpay test keys are not set");
+        const orderId = String(body.orderId || "");
+        const paymentId = String(body.paymentId || "");
+        const issued = issuedOrders.get(orderId);
+        if (!orderId || !paymentId || !issued || !paymentMatches(orderId, paymentId, body.signature)) {
+          throw payError(400, "payment was not verified");
+        }
+        if (billPaise(body.lines).paise !== issued.paise) throw payError(409, "the bill changed before payment");
+        issuedOrders.delete(orderId);
+        return { ok: true, paymentId };
+      })
+      .then((paid) => send(res, 200, JSON.stringify(paid), "application/json; charset=utf-8"))
+      .catch((error) => send(res, error.status || 400, JSON.stringify({ error: error.message || "payment was not verified" }), "application/json; charset=utf-8"));
+    return;
+  }
+
   if (url.pathname === "/api/status") {
     send(res, 200, JSON.stringify(speechStatus()), "application/json; charset=utf-8");
     return;

@@ -16,7 +16,6 @@
       <div class="brand-block">
         <h1 class="brand">Voice shopper</h1>
         <p class="tagline">Speak the list. Walk the aisle.</p>
-        <a class="owner-link" href="/admin/">Shop owner</a>
       </div>
       <div class="status-board">
         <p id="title" class="status">Listening</p>
@@ -160,8 +159,13 @@
         <p id="empty" class="empty">No items yet</p>
         <p id="total" class="total">₹0</p>
         <div id="pay" class="pay hidden">
-          <div id="qr"></div>
-          <p>Scan to pay the total</p>
+          <div id="qr" hidden></div>
+          <div class="pay-copy">
+            <button id="pay-btn" type="button">Pay with Razorpay</button>
+            <button id="upi-paid" type="button" hidden>Paid by UPI</button>
+            <p id="upi-id" hidden></p>
+            <p id="pay-note">UPI, card, or netbanking.</p>
+          </div>
         </div>
       </section>
     </section>

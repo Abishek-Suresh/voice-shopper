@@ -1,5 +1,7 @@
 # System design exam 3
 
+This file records the code at that exam. The running shop now keeps a sale receipt per bill line, so two browsers cannot both take the last unit. The gap described below was the design at the time of the exam.
+
 Compared with System design exam 2. That exam scored 15 principles holding, 5 partial, and 1 gap. This exam is the code after three further changes: the assist rule lives with the resolver, the key budget is saved on disk, and the HTTP routes are tested.
 
 ## Score

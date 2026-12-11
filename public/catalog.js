@@ -210,6 +210,13 @@ export function replaceCatalog(rows) {
   catalog.splice(0, catalog.length, ...rows);
 }
 
+export function setStock(id, stock) {
+  const item = catalog.find((row) => row.id === id);
+  const next = Number(stock);
+  if (!item || !Number.isFinite(next)) return;
+  item.stock = Math.round(next * 1000) / 1000;
+}
+
 export function childrenOf(parentId) {
   return catalog.filter((item) => item.parentId === parentId);
 }

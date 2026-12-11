@@ -133,9 +133,128 @@ assert.ok(dropped.body.removed.includes(variant.body.id));
 const cleared = await request(gatewayPort, "/api/catalog/items");
 assert.equal(cleared.body.items.some((item) => item.id === parent.body.id || item.id === brand.body.id || item.id === variant.body.id), false);
 
+const sold = await request(gatewayPort, "/api/catalog/items/onion/sale", {
+  method: "POST",
+  body: { quantity: 2, lineId: "onion-line-1" },
+});
+assert.equal(sold.status, 200);
+assert.equal(sold.body.stock, 28);
+assert.ok(sold.body.saleId);
+const replay = await request(gatewayPort, "/api/catalog/items/onion/sale", {
+  method: "POST",
+  body: { quantity: 2, lineId: "onion-line-1" },
+});
+assert.equal(replay.status, 200);
+assert.equal(replay.body.stock, 28);
+const tooMuch = await request(gatewayPort, "/api/catalog/items/onion/sale", {
+  method: "POST",
+  body: { quantity: 100, lineId: "onion-line-2" },
+});
+assert.equal(tooMuch.status, 409);
+assert.equal(tooMuch.body.stock, 28);
+const bare = await request(gatewayPort, "/api/catalog/items/onion/return", {
+  method: "POST",
+  body: { quantity: 2 },
+});
+assert.equal(bare.status, 400);
+const partial = await request(gatewayPort, "/api/catalog/items/onion/return", {
+  method: "POST",
+  body: { quantity: 1, saleId: sold.body.saleId, lineId: "onion-line-1" },
+});
+assert.equal(partial.status, 200);
+assert.equal(partial.body.stock, 29);
+const returned = await request(gatewayPort, "/api/catalog/items/onion/return", {
+  method: "POST",
+  body: { quantity: 1, saleId: sold.body.saleId, lineId: "onion-line-1b" },
+});
+assert.equal(returned.status, 200);
+assert.equal(returned.body.stock, 30);
+const returnedAgain = await request(gatewayPort, "/api/catalog/items/onion/return", {
+  method: "POST",
+  body: { quantity: 1, saleId: sold.body.saleId, lineId: "onion-line-1b" },
+});
+assert.equal(returnedAgain.status, 200);
+assert.equal(returnedAgain.body.stock, 30);
+const huge = await request(gatewayPort, "/api/catalog/items/onion/sale", {
+  method: "POST",
+  body: { quantity: 5000, lineId: "onion-huge" },
+});
+assert.equal(huge.status, 400);
+const onionNow = await request(gatewayPort, "/api/catalog/items");
+assert.equal(onionNow.body.items.find((item) => item.id === "onion").stock, 30);
+
+const raced = await request(gatewayPort, "/api/catalog/items", {
+  method: "POST",
+  token: login.body.token,
+  body: { name: "Race gourd", section: "Vegetables", aisle: "1", price: 10, unit: "kg", stock: 1 },
+});
+assert.equal(raced.status, 201);
+const pair = await Promise.all([
+  request(gatewayPort, `/api/catalog/items/${raced.body.id}/sale`, { method: "POST", body: { quantity: 1, lineId: "race-a" } }),
+  request(gatewayPort, `/api/catalog/items/${raced.body.id}/sale`, { method: "POST", body: { quantity: 1, lineId: "race-b" } }),
+]);
+assert.equal(pair.filter((result) => result.status === 200).length, 1);
+assert.equal(pair.filter((result) => result.status === 409).length, 1);
+const racedNow = await request(gatewayPort, "/api/catalog/items");
+assert.equal(racedNow.body.items.find((item) => item.id === raced.body.id).stock, 0);
+const winner = pair.find((result) => result.status === 200);
+await request(gatewayPort, `/api/catalog/items/${raced.body.id}/return`, {
+  method: "POST",
+  body: { quantity: 1, saleId: winner.body.saleId, lineId: winner.body.saleId },
+});
+const droppedRace = await request(gatewayPort, `/api/catalog/items/${raced.body.id}`, {
+  method: "DELETE",
+  token: login.body.token,
+});
+assert.equal(droppedRace.status, 200);
+
+const shopOpen = await request(gatewayPort, "/api/catalog/shop");
+assert.equal(shopOpen.status, 200);
+assert.equal(shopOpen.body.upiId, "");
+const shopDenied = await request(gatewayPort, "/api/catalog/shop", {
+  method: "PUT",
+  body: { upiId: "shop@okaxis" },
+});
+assert.equal(shopDenied.status, 401);
+const shopBad = await request(gatewayPort, "/api/catalog/shop", {
+  method: "PUT",
+  token: login.body.token,
+  body: { upiId: "not an upi id" },
+});
+assert.equal(shopBad.status, 400);
+const shopSaved = await request(gatewayPort, "/api/catalog/shop", {
+  method: "PUT",
+  token: login.body.token,
+  body: { upiId: "shop@okaxis", payee: "Voice shopper" },
+});
+assert.equal(shopSaved.status, 200);
+assert.equal(shopSaved.body.upiId, "shop@okaxis");
+const held = await request(gatewayPort, "/api/catalog/items", {
+  method: "POST",
+  token: login.body.token,
+  body: { name: "Held gourd", section: "Vegetables", aisle: "1", price: 10, unit: "kg", stock: 1 },
+});
+assert.equal(held.status, 201);
+const heldSale = await request(gatewayPort, `/api/catalog/items/${held.body.id}/sale`, {
+  method: "POST",
+  body: { quantity: 1, lineId: "held-line" },
+});
+assert.equal(heldSale.status, 200);
+const shopNow = await request(gatewayPort, "/api/catalog/shop");
+assert.equal(shopNow.body.upiId, "shop@okaxis");
+await request(gatewayPort, `/api/catalog/items/${held.body.id}`, { method: "DELETE", token: login.body.token });
+const shopCleared = await request(gatewayPort, "/api/catalog/shop", {
+  method: "PUT",
+  token: login.body.token,
+  body: { upiId: "" },
+});
+assert.equal(shopCleared.status, 200);
+assert.equal(shopCleared.body.upiId, "");
+
 const page = await request(gatewayPort, "/admin/");
 assert.equal(page.status, 200);
 assert.match(page.raw, /Owner login/);
+assert.match(page.raw, /Shop UPI/);
 
 await new Promise((resolve) => gateway.close(resolve));
 await new Promise((resolve) => catalogB.close(resolve));

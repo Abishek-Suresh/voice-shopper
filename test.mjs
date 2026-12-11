@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createSession, resolveUtterance, upiLink, normalizeUtterance, detectIntent, needsAssist } from "./public/resolve.js";
-import { catalog } from "./public/catalog.js";
+import { createSession, resolveUtterance, upiLink, normalizeUtterance, detectIntent, needsAssist, noteIfFinished } from "./public/resolve.js";
+import { catalog, replaceCatalog } from "./public/catalog.js";
 import { createBudget } from "./budget.js";
 
 const shopper = createSession();
@@ -26,6 +26,42 @@ assert.equal(addedOnion.added.id, "onion");
 assert.match(addedOnion.say, /[\u0B80-\u0BFF]/);
 assert.equal(shopper.bill[0].amount, 2);
 assert.equal(shopper.bill[0].total, 80);
+
+const onionRow = catalog.find((item) => item.id === "onion");
+const onionStock = onionRow.stock;
+onionRow.stock = 1;
+const shortTrip = createSession();
+resolveUtterance("onion", shortTrip);
+const refused = resolveUtterance("5 kg", shortTrip);
+assert.equal(refused.added, null);
+assert.equal(shortTrip.bill.length, 0);
+assert.equal(shortTrip.pending.stage, "qty");
+assert.match(refused.en, /Only 1 kg of Onion is left/);
+onionRow.stock = 0;
+const finishedAsk = createSession();
+finishedAsk.pending = { item: onionRow, stage: "qty", amount: null };
+const finished = resolveUtterance("1 kg", finishedAsk);
+assert.match(finished.en, /Onion is out of stock/);
+assert.equal(finished.added, null);
+assert.equal(finishedAsk.pending, null);
+assert.equal(finishedAsk.bill.length, 0);
+const told = noteIfFinished({ say: "Added to the bill.", en: "Added to the bill.", location: onionRow, added: { id: "onion" } }, onionRow, 0, "en");
+assert.match(told.en, /Added to the bill\. Onion is out of stock/);
+onionRow.stock = onionStock;
+
+const stale = catalog.find((item) => item.id === "onion");
+const held = createSession();
+held.queue = [stale];
+held.pending = {
+  item: catalog.find((item) => item.id === "bread"),
+  stage: "bill",
+  amount: 1,
+};
+replaceCatalog(catalog.map((item) => ({ ...item, stock: item.id === "onion" ? 0 : item.stock })));
+const skipped = resolveUtterance("yes", held);
+assert.match(skipped.en, /out of stock/i);
+assert.equal(held.bill.some((line) => line.id === "onion"), false);
+replaceCatalog(catalog.map((item) => ({ ...item, stock: item.id === "onion" ? onionStock : item.id === "bread" ? 12 : item.stock })));
 
 const gone = resolveUtterance("I do not find papaya anywhere in the store", createSession());
 assert.match(gone.en, /out of stock/i);
@@ -96,7 +132,11 @@ localYes.pending = {
 };
 assert.equal(resolveUtterance(normalizeUtterance("serthu vidunga da", "bill"), localYes).added.id, "onion");
 
+const papayaRow = catalog.find((item) => item.id === "papaya");
+const papayaStock = papayaRow.stock;
+papayaRow.stock = 4;
 const addedHindi = resolveUtterance("han, kripya ise bill mein jod den", confirm);
+papayaRow.stock = papayaStock;
 assert.equal(addedHindi.added.id, "papaya");
 assert.match(addedHindi.en, /Added to the bill/);
 assert.equal(confirm.bill.length, 1);
@@ -342,10 +382,31 @@ const mlGuideReply = resolveUtterance("malayalam", mlGuide);
 assert.equal(mlGuide.language, "ml");
 assert.doesNotMatch(mlGuideReply.en, /don't have malayalam/i);
 
-const pay = upiLink(80);
-assert.match(pay, /am=80(&|$)/);
+const pay = upiLink(80, "9884280622@yapl", "Voice shopper");
+assert.match(pay, /am=80\.00(&|$)/);
 assert.match(pay, /^upi:\/\/pay\?/);
-assert.equal(upiLink(0), "");
+assert.match(pay, /pa=9884280622@yapl/);
+assert.equal(upiLink(0, "9884280622@yapl"), "");
+assert.equal(upiLink(80, ""), "");
+assert.equal(upiLink(80), "");
+const longPayee = upiLink(80, "9884280622@yapl", "A".repeat(40));
+assert.ok(longPayee.length <= 80);
+assert.doesNotMatch(longPayee, /pn=/);
+
+const paidTrip = createSession();
+paidTrip.bill = [{ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40, sold: true, saleId: "sale", lineId: "line" }];
+const paid = resolveUtterance("I paid", paidTrip);
+assert.equal(paid.settled, true);
+assert.equal(paidTrip.bill.length, 0);
+assert.equal(resolveUtterance("paid", createSession()).settled, false);
+const stillOpen = createSession();
+stillOpen.bill = [{ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40 }];
+const cleared = resolveUtterance("clear the bill", stillOpen);
+assert.notEqual(cleared.settled, true);
+assert.equal(stillOpen.bill.length, 0);
+const done = createSession();
+done.bill = [{ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40 }];
+assert.equal(resolveUtterance("payment done", done).settled, true);
 
 // Grams must convert to kg — never "500 kg".
 const gramSession = createSession();

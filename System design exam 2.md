@@ -1,5 +1,7 @@
 # System design exam 2
 
+This file records the code at that exam. The running shop now subtracts stock on a confirmed line and restores it only when that line is removed or the bill is cleared before payment.
+
 Compared with [System design exam](file:///Users/laptop/.cursor/projects/Users-laptop-Cursor-projects-Voice-Shopper/canvases/system-design-exam.canvas.tsx), which reviewed `main` at `bfad42c` before the redesign. This exam is the code after that work: `budget.js`, the visible daily cap, the speech cap, tab persistence, and the removal of Turnstile.
 
 ## Score

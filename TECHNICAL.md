@@ -14,7 +14,7 @@ The catalog is the only source of aisle, price, and stock. Optional Gemini and G
 | Layer | What runs |
 | --- | --- |
 | Browser | `public/index.html`, `app.js`, `resolve.js`, `catalog.js`, `styles.css`. Web Speech API, or Wispr when `WISPR_API_KEY` is set. |
-| Policy | `public/resolve.js`, imported by the page. Intents, language, variants, bill, and UPI amount are decided here. |
+| Policy | `public/resolve.js`, imported by the page. Intents, language, variants, the bill, and the UPI link are decided here. |
 | Kiosk API | `server.js`. `GET /health`, `GET /api/status`, `POST /api/understand`, `POST /api/transcribe`, `POST /api/speak`. Static files from `public/`. |
 | Assist budget | `budget.js` and `data/budget.json`. Caps Gemini, Grok, and neural speech per shopper. |
 | Speech | `edge-tts` via `python3` for neural mp3. If that fails or the budget is spent, the browser voice speaks. |
@@ -76,8 +76,9 @@ The page keeps one session in `sessionStorage` under `voice-shopper-session`: la
 2. `languageOf` picks the reply language from script and from romanized cues. A clear English ask after a regional turn switches the reply to English only. A short yes or a quantity stays in the current regional language.
 3. The page repairs common mishearings, then trial-runs `resolveUtterance` on each candidate without keeping the trial. The highest score wins.
 4. If that score is weak and `/api/status` says assist is configured, the page calls `POST /api/understand`. The server tries Gemini (`gemini-3.8-flash` unless `GEMINI_MODEL` is set), then Grok (`grok-4.7` unless `GROK_MODEL` is set). The rewrite is only a shorter catalog command. The page runs `resolveUtterance` again and keeps the rewrite only when its score is at least as good.
-5. `resolveUtterance` matches aliases in the live catalog. A sellable hit with stock is queued. The shopper is told the section, aisle, side, and position, then asked how much. A yes adds the line and updates the UPI amount. A no drops it. Out of stock stops before a place or a bill line. An unknown name is refused. The store list is the roots that are sellable, or unsellable parents that still have a sellable descendant.
-6. The page paints the map, the bill, and the English line, saves the session, then speaks. Neural audio is `POST /api/speak`. A 429 or 503 falls back to `speechSynthesis`.
+5. `resolveUtterance` matches aliases in the live catalog. A sellable hit with stock is queued. The shopper is told the section, aisle, side, and position, then asked how much. A quantity above the live stock stays on that question. A yes adds one bill line with its own `lineId`. A no drops it. Out of stock stops before a place or a bill line. An unknown name is refused. The store list is the roots that are sellable, or unsellable parents that still have a sellable descendant.
+6. The page posts each new line to `POST /api/catalog/items/:id/sale` with that `lineId` and quantity. The catalog lock subtracts stock and writes a sale receipt. Repeating the same `lineId` does not subtract again. Not enough stock is 409 and the line is removed. A sale that reaches zero is spoken as out of stock. Removing a sold line, or clearing the bill, posts `POST /api/catalog/items/:id/return` with the receipt id. A return without that receipt is rejected. Saying “paid”, or tapping **Paid by UPI**, clears the bill and does not return stock.
+7. The page paints the map, the bill, and the English line, saves the session, then speaks. Neural audio is `POST /api/speak`. A 429 or 503 falls back to `speechSynthesis`. When the owner has saved a UPI ID, the bill draws `upi://pay` for that ID and the total. A name that would make the code too long is left off the code; the ID still shows. Optional `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` let **Pay with Razorpay** open a test checkout. The shopper process remembers the order amount for 30 minutes and verifies the signature against that order.
 
 Pending quantity and bill confirmation are cleared when the next sentence is a browse, a find, or help. That stops a word like Hindi “hain” from being treated as “yes” during a store-list question.
 
@@ -91,13 +92,13 @@ When the shopper names a parent whose only children are brands, and there is exa
 
 The owner form “Parent with variants” writes this tree in one save: the parent, an optional brand, then each variant’s price and stock. Deleting a parent deletes the brand and the variants under it.
 
-The shop floor reloads `GET /api/catalog/items` every 15 seconds and splices that list into the array `resolve.js` already searches. If the catalog service is down, the seed in `public/catalog.js` remains.
+The shop floor reloads `GET /api/catalog/items` and `GET /api/catalog/shop` every 15 seconds. A refresh that started before a sale finishes does not overwrite the newer stock. If the catalog service is down, the seed in `public/catalog.js` remains. The file also keeps `sales`: each open receipt, the quantity still returnable, and the line ids already returned. Closed receipts are trimmed. Owner item edits do not drop the shop UPI or the open receipts.
 
 ## Owner desk
 
 `/admin/` is a separate page. `POST /api/auth/login` checks scrypt hashes in `data/owners.json`. The first missing file is created from `ADMIN_USER` and `ADMIN_PASSWORD` (local default `owner` / `owner`). The response is an HS256 JWT signed with `JWT_SECRET`.
 
-Catalog writes send `Authorization: Bearer …`. Both catalog replicas verify that token. They do not share a session table. `GET /api/catalog/items` is public so the kiosk can refresh. A write re-reads the file under a lock, changes it, and renames a temp file into place, so the two replicas do not clobber each other with a stale cache. Each replica also drops its cache when the file mtime changes.
+Catalog writes send `Authorization: Bearer …`. Both catalog replicas verify that token. They do not share a session table. `GET /api/catalog/items` and `GET /api/catalog/shop` are public so the kiosk can refresh. `PUT /api/catalog/shop` is owner-only and stores `{ upiId, payee }`. A UPI ID must look like `name@bank`. Sale and return do not need the owner token; the receipt is the lock. A write re-reads the file under a lock, changes it, and renames a temp file into place, so the two replicas do not clobber each other with a stale cache. Each replica also drops its cache when the file mtime changes. The floor does not link to `/admin/`.
 
 ## Gateway
 
