@@ -499,29 +499,6 @@ ul {
   color: var(--ink);
 }
 
-.pay-btn {
-  appearance: none;
-  border: 0;
-  background: var(--accent);
-  color: #fff;
-  font: inherit;
-  font-size: 0.95rem;
-  font-weight: 650;
-  border-radius: 0.8rem;
-  min-height: 2.8rem;
-  padding: 0.7rem 1.05rem;
-  cursor: pointer;
-}
-
-.pay-btn:hover {
-  filter: brightness(1.06);
-}
-
-.pay-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 .pay p {
   margin: 0;
   line-height: 1.35;
@@ -787,7 +764,4 @@ ul {
     height: 6.2rem;
   }
 
-  .pay-btn {
-    width: 100%;
-  }
 }

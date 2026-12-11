@@ -409,6 +409,8 @@ const done = createSession();
 done.bill = [{ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40 }];
 assert.equal(resolveUtterance("payment done", done).pay, true);
 assert.equal(done.bill.length, 1);
+assert.equal(resolveUtterance("pay", done).pay, true);
+assert.equal(resolveUtterance("yes", done).pay, true);
 
 // Grams must convert to kg — never "500 kg".
 const gramSession = createSession();

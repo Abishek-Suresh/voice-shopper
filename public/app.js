@@ -52,7 +52,6 @@ const bill = document.querySelector("#bill");
 const empty = document.querySelector("#empty");
 const total = document.querySelector("#total");
 const pay = document.querySelector("#pay");
-const payBtn = document.querySelector("#pay-btn");
 const payNote = document.querySelector("#pay-note");
 const qr = document.querySelector("#qr");
 const upiId = document.querySelector("#upi-id");
@@ -387,8 +386,6 @@ async function startPayment() {
   }
 }
 
-payBtn?.addEventListener("click", () => startPayment());
-
 function renderBill() {
   empty.classList.toggle("hidden", session.bill.length > 0);
   while (bill.children.length > session.bill.length) {
@@ -432,8 +429,6 @@ function renderBill() {
     return;
   }
   pay.classList.remove("hidden");
-  payBtn.disabled = paying || !razorpayReady;
-  payBtn.textContent = paying ? "Opening Razorpay…" : "Pay with Razorpay";
   const link = upiLink(amount, shopPay.upiId, shopPay.payee || "Voice shopper");
   if (link) {
     try {
@@ -451,8 +446,9 @@ function renderBill() {
     upiId.hidden = true;
     upiId.textContent = "";
   }
-  if (razorpayReady && razorpayLive) payNote.textContent = "UPI, card, or netbanking. The bill closes after Razorpay confirms the payment.";
-  else if (razorpayReady) payNote.textContent = "Razorpay test mode does not charge a real account. The bill closes after Razorpay confirms the payment.";
+  if (paying) payNote.textContent = "Opening Razorpay…";
+  else if (razorpayReady && razorpayLive) payNote.textContent = "Say pay. Razorpay opens, and the bill closes after it confirms the payment.";
+  else if (razorpayReady) payNote.textContent = "Say pay. Razorpay test mode does not charge a real account.";
   else payNote.textContent = "Razorpay keys are not on this shop yet.";
 }
 

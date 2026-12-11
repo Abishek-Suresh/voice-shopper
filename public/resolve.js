@@ -881,6 +881,10 @@ function isPaidAsk(text) {
   ]);
 }
 
+function isPayConfirm(text) {
+  return /^(yes|yeah|yep|ok|okay|haan|han|aam|ama|seri|sari|aano|athe|avunu|houdu|haudu)$/i.test(clean(text));
+}
+
 function isPayAsk(text) {
   if (isPaidAsk(text)) return false;
   return matchesAny(text, [
@@ -889,7 +893,7 @@ function isPayAsk(text) {
     /\bupi\b/,
     /\bqr\b/,
     /\bscan (to )?pay\b/,
-    /\bpay (now|kaise|epdi)\b/,
+    /\bpay\b/,
   ]);
 }
 
@@ -1070,36 +1074,36 @@ function paidReceipt(lang, session) {
 function payLine(lang, session) {
   const total = billTotal(session);
   const en = total
-    ? `Your total is ${total} rupees. Pay with Razorpay. You come back here after the payment succeeds.`
-    : "Add items to the bill, then pay with Razorpay.";
+    ? `Your total is ${total} rupees. Opening Razorpay.`
+    : "Add items to the bill, then say pay.";
   if (lang === "ta") {
     const say = total
-      ? `மொத்தம் ${total} ரூபாய். Razorpay-ல பணம் கட்டுங்க. UPI, கார்டு, நெட்பேங்கிங் ஆகும்.`
-      : "முதலில் பில்லில் பொருள் சேருங்க. பிறகு Razorpay-ல பணம் கட்டலாம்.";
+      ? `மொத்தம் ${total} ரூபாய். Razorpay திறக்கும்.`
+      : "முதலில் பில்லில் பொருள் சேருங்க. பிறகு pay சொல்லுங்க.";
     return { say, en, location: null, added: null };
   }
   if (lang === "hi") {
     const say = total
-      ? `कुल ${total} रुपये. Razorpay से भुगतान करें. UPI, कार्ड या नेट बैंकिंग.`
-      : "पहले बिल में चीज़ जोड़ें. फिर Razorpay से भुगतान करें.";
+      ? `कुल ${total} रुपये. Razorpay खुल रहा है.`
+      : "पहले बिल में चीज़ जोड़ें. फिर pay बोलो.";
     return { say, en, location: null, added: null };
   }
   if (lang === "ml") {
     const say = total
-      ? `ആകെ ${total} രൂപ. Razorpay-ൽ പണമടയ്ക്കൂ. UPI, കാർഡ്, നെറ്റ് ബാങ്കിങ്.`
-      : "ആദ്യം ബില്ലിൽ സാധനം ചേർക്കൂ. ശേഷം Razorpay-ൽ പണമടയ്ക്കൂ.";
+      ? `ആകെ ${total} രൂപ. Razorpay തുറക്കും.`
+      : "ആദ്യം ബില്ലിൽ സാധനം ചേർക്കൂ. ശേഷം pay എന്ന് പറയൂ.";
     return { say, en, location: null, added: null };
   }
   if (lang === "te") {
     const say = total
-      ? `మొత్తం ${total} రూపాయలు. Razorpay తో చెల్లించండి. UPI, కార్డు, నెట్ బ్యాంకింగ్.`
-      : "ముందు బిల్లులో సామాను చేర్చండి. తర్వాత Razorpay తో చెల్లించండి.";
+      ? `మొత్తం ${total} రూపాయలు. Razorpay తెరుచుకుంటుంది.`
+      : "ముందు బిల్లులో సామాను చేర్చండి. తర్వాత pay అనండి.";
     return { say, en, location: null, added: null };
   }
   if (lang === "kn") {
     const say = total
-      ? `ಒಟ್ಟು ${total} ರೂಪಾಯಿ. Razorpay ನಲ್ಲಿ ಪಾವತಿಸಿ. UPI, ಕಾರ್ಡ್, ನೆಟ್ ಬ್ಯಾಂಕಿಂಗ್.`
-      : "ಮೊದಲು ಬಿಲ್ಲಿಗೆ ಸಾಮಾನು ಸೇರಿಸಿ. ನಂತರ Razorpay ನಲ್ಲಿ ಪಾವತಿಸಿ.";
+      ? `ಒಟ್ಟು ${total} ರೂಪಾಯಿ. Razorpay ತೆರೆಯುತ್ತದೆ.`
+      : "ಮೊದಲು ಬಿಲ್ಲಿಗೆ ಸಾಮಾನು ಸೇರಿಸಿ. ನಂತರ pay ಎಂದು ಹೇಳಿ.";
     return { say, en, location: null, added: null };
   }
   return { say: en, en, location: null, added: null };
@@ -1231,6 +1235,10 @@ export function detectIntent(raw, text, hits, session) {
   }
   if (isPaidAsk(spoken) || isPaidAsk(normalized)) return { intent: "paid", entities: {} };
   if (isPayAsk(spoken) || isPayAsk(normalized)) return { intent: "pay", entities: {} };
+  if (billTotal(session) > 0 && !session.pending && !session.openParentId
+    && (isPayConfirm(spoken) || isPayConfirm(normalized))) {
+    return { intent: "pay", entities: {} };
+  }
   if (isBillAsk(spoken) || isBillAsk(normalized)) return { intent: "bill", entities: {} };
   if (found.length && (isPriceAsk(spoken) || isPriceAsk(normalized))) {
     return { intent: "price", entities: { items: found } };

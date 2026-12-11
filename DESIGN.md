@@ -20,7 +20,7 @@ This is the design the running app follows. The catalog is the only source of ai
 
 **A bill line needs a yes, and that yes is the sale.** Naming an item asks for a quantity, then asks for confirmation. Out-of-stock items get no aisle, no quantity, and no bill line. A quantity larger than the stock on hand is refused, and the shopper is told what is left. Saying yes posts one sale for that line. The catalog file lock subtracts the kilograms or the packs. A second browser that asks for the same last unit is refused. Saying yes again after the line is added does not add it a second time. Removing the line, or clearing the bill before payment, posts a return against that same sale. A sale the server refused is dropped and is not returned later.
 
-**Payment closes the sale only after Razorpay confirms it.** Pay with Razorpay opens the checkout on the shop page. The shop checks Razorpay’s signature, then shows that the bill is paid and clears it without returning stock. Saying “paid”, or any button on the bill, does not do that. The shop UPI code is a scan of the owner’s ID. It does not close the bill.
+**Payment closes the sale only after Razorpay confirms it.** Saying pay, or yes when the bill is ready and nothing else is waiting, opens the checkout on the shop page. The shop checks Razorpay’s signature, then shows that the bill is paid and clears it without returning stock. The shop UPI code is a scan of the owner’s ID. It does not close the bill.
 
 **The trip stays in the browser.** Language, the open question, the queue, and the bill are saved in `sessionStorage` for this tab. A refresh keeps the bill. The server stores none of that, so a restart cannot corrupt a shopper's trip. Closing the tab starts a new trip.
 
