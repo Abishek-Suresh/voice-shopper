@@ -10,7 +10,7 @@ The application connects to a backend product catalog, which acts as the single 
 
 Customers can communicate in **English, Tamil, Hindi, Malayalam, Telugu, or Kannada**, including mixed-language conversations. English speech gets an English-only reply. A regional sentence gets that language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
 
-Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A spoken yes subtracts that quantity from the catalog. A store map highlights the spoken aisle. When the owner has saved the shop UPI ID, the bill shows a code for that ID and that total.
+Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A spoken yes subtracts that quantity from the catalog. A store map draws a walking line to that spot. The first line starts at the entrance. The next product continues from the last spot. Say “start from the entrance” to begin at the door again. When the owner has saved the shop UPI ID, the bill shows a code for that ID and that total.
 
 It starts and runs with no API key. Understanding, intents, and messy-speech recovery run locally, so a judge clone behaves the same as a developer machine. The UI shows whether optional Gemini / Grok assist is ready.
 
@@ -35,7 +35,7 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 
 - **Automatic Voice Recognition** : Speech recognition starts automatically when the application opens and resumes listening after every assistant response. No manual microphone or talk button is required.
 - **Multilingual Communication** : Supports English, Tamil, Hindi, Malayalam, Telugu, and Kannada, including mixed-language conversations. Regional replies stay bilingual after a regional language is used.
-- **Product Location Tracking** : When a requested product is in stock, the assistant provides its exact location using catalog information, including the store section, aisle, side, and position. The store map highlights that aisle.
+- **Product Location Tracking** : When a requested product is in stock, the assistant provides its exact location using catalog information, including the store section, aisle, side, and position. The store map marks that spot with a point. The next item is measured from the last place. Say “start from the entrance” to begin at the door again.
 - **Store Browse** : Customers can ask what else is in the store and get a short catalog summary.
 - **Real-Time Stock Availability** : If a product is out of stock, the assistant informs the customer accordingly. It does not provide a location, request a quantity, or add the unavailable product to the bill. A sale that uses the last of an item says it is now out of stock.
 - **Quantity Selection** : After providing the product location, the assistant asks the customer how much of the item they would like to purchase. Asking for more than the catalog has left stays on that question and says how much remains.
@@ -62,7 +62,7 @@ Tap **தமிழ் / हिंदी / മലയാളം / EN** in the heade
 
 ### Optional Gemini / Grok assist
 
-Messy ASR and natural “ChatGPT-style” asks can be rewritten into one short catalog command via `/api/understand`. **Gemini is preferred** when a key is present; if Gemini fails or is unset, the server falls back to **Grok**. Aisle, price, and stock still come only from the catalog — the LLM never invents products.
+Every spoken turn is sent to `/api/understand` before the local catalog decides. **Gemini is preferred** when a key is present; if Gemini fails or is unset, the server falls back to **Grok**. The prompt includes this shop’s live catalog — name, aisle, price, stock, and the Tamil, Hindi, Malayalam, Telugu, Kannada, and English names — plus the rules for variants, missing groceries, and non-items. Gemini also marks the language and the tone (polite, brief, urgent, or frustrated). A reply Gemini accepts is remembered, so the same grocery or non-item still works when Gemini is offline. The spoken line follows that tone in the customer’s language. A rewrite the shop understands is the reply that is used. Aisle, price, and stock in the spoken answer still come only from the catalog. If the model is down, over the daily cap, or returns nothing the shop can run, the local catalog answers.
 
 ```bash
 # Optional — not required for the hackathon demo
@@ -134,7 +134,7 @@ It also carries Tamil, Hindi, and English aliases so the same product can be ask
 | Bread | Bakery | 3 | left, end of the aisle | ₹45/pack | 12 | bread, double roti |
 | Rice | Staples | 6 | right, middle of the aisle | ₹62/kg | 40 | arisi, chawal, rice |
 
-Tomato and milk are asked as the parent first; the assistant then asks which variant. Anything not in this table (for example mango) gets a short “not in this store” reply.
+Tomato and milk are asked as the parent first; the assistant then asks which variant. Gemini decides the rest: a real grocery this shop does not stock (mango, toothpaste) is “not present in the shop”; gibberish or a non-item (laptop, asdf) asks for an item name. With no model key, a local grocery list makes the same split.
 
 ## Live link
 
@@ -185,7 +185,7 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 ### Path E — Unknown item
 
 1. Say: **where is the mango** or **aam kahan hai**  
-   Expect: one short line that it is not in this store. No fake aisle.
+   Expect: “Mango is not present in the shop.” No fake aisle. “asdf” or “laptop” asks for an item name instead.
 
 ### What to watch on screen
 

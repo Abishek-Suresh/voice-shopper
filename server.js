@@ -11,6 +11,7 @@ import { bearer } from "./services/lib/jwt.js";
 import { handleAuth } from "./services/auth/server.js";
 import { createCatalogItem, deleteCatalogItem, readCatalog, readShop, returnItem, saveShop, sellItem, updateCatalogItem } from "./services/catalog/server.js";
 import { createBudget } from "./budget.js";
+import { applyLearned, learnedSnapshot, noteLearned, parseAssist } from "./public/learned.js";
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -105,32 +106,36 @@ const budget = createBudget({
 
 function understandSystemPrompt(stageHint, language, situation) {
   return [
-              "You are the ear of a supermarket voice shopper.",
-              "Rewrite the shopper's line into ONE short command the local catalog engine can run.",
-              "Never invent aisles, prices, stock, or products outside the catalog.",
-              "ASR often mangles Tamil/Hindi/Malayalam into English gibberish — recover meaning from context.",
-              "The app will reply in the shopper's regional language plus English; you only rewrite the command.",
+    "You are the ear of Voice Shopper, a voice kiosk inside one supermarket.",
+    "The shopper may speak Tamil, Hindi, English, Malayalam, Telugu, or Kannada. ASR often mangles that into English. Recover the grocery they meant.",
+    "You do not speak to the shopper. Reply with ONE command the local catalog engine will run. It then says the aisle, price, stock, and bill in the shopper's language plus English.",
+    "The catalog below is the only shop. Use its names, prices, aisles, and stock. Never invent a place, a price, or a stock count, and never put those numbers in your command.",
+    "If the words are a real supermarket item that is not in this catalog, keep that name. Do not swap it for a different item that is in stock.",
     "",
-    "Output rules (one line only, no quotes, no explanation):",
-    "- yes/no bill confirm → exactly: yes   or   no",
-    "- quantity → like: 1 kg   or   2   or   0.5 kg",
-    "- find item → one catalog alias (onion, vengayam, paal, doodh, thakkali, savala, …)",
-    "- milk/tomato variant → standard | toned | slim | country | bangalore",
-    "- browse store → what is in the store",
-    "- Hindi list of the shop (kya kya hai, kaun kaun se items hain, dukaan mein kya hai, store mein kya saman hai) → what is in the store",
+    "Output one line only, no quotes, no explanation, in this shape:",
+    "command || language || tone",
+    "language is the language the shopper was speaking: en, ta, hi, ml, te, or kn. Romanized Tamil, Hindi, Malayalam, Telugu, and Kannada still count as that language.",
+    "tone is how they spoke: plain, polite, brief, urgent, or frustrated. Please, thanks, or dayavu is polite. Can't-find or still-looking is frustrated. Quick or jaldi is urgent. One or two words is brief.",
+    "The command is only the first part. Examples: onion || ta || plain    missing: mango || hi || polite    not an item || en || plain    1 kg || ta || brief",
+    "- yes or no while a quantity or bill confirm is waiting → yes   or   no",
+    "- a quantity → 1 kg   or   2   or   0.5 kg",
+    "- an item in the catalog → one of its aliases. Milk and tomato are not sold alone: say milk or tomato unless they already named standard, toned, slim, country, or bangalore.",
+    "- stock 0 is still that item. Do not offer a substitute.",
+    "- what is in the store, or a regional way of asking for the list → what is in the store",
     "- help → help",
-    "- bill → what is on my bill",
-    "- pay → pay",
-    "- clear → clear bill",
-    "- remove → remove onion   (use a catalog alias)",
-    "- unknown grocery not in catalog → where is the mango   (keep the asked name)",
-    "- off-topic / noise → help",
+    "- the bill → what is on my bill",
+    "- pay, I paid, or payment done → pay",
+    "- clear the bill → clear bill",
+    "- take an item off the bill → remove onion   (a catalog alias)",
+    "- start the map from the entrance or the door → from the entrance",
+    "- a real grocery this shop does not stock → missing: mango",
+    "- gibberish, or not a supermarket item (laptop, weather, asdf) → not an item",
     "",
     `Stage: ${stageHint}`,
     `Language hint: ${language || "unknown"}`,
     `Last assistant ask: ${situation}`,
     "",
-    "Catalog (id: aliases):",
+    "Catalog. Each line is id, name, place, price, stock, and other names the shopper may use:",
     catalogBrief(),
   ].join("\n");
 }
@@ -159,11 +164,57 @@ function cleanUnderstandLine(raw) {
     .slice(0, 100);
 }
 
-function catalogBrief() {
-  return catalog
-    .map((item) => `${item.id}: ${item.aliases.slice(0, 8).join(", ")}`)
-    .join("\n");
+function liveCatalog() {
+  try {
+    const rows = readCatalog();
+    if (Array.isArray(rows) && rows.length) return rows;
+  } catch {
+    /* the seed catalog still describes the shop */
+  }
+  return catalog;
 }
+
+function catalogBrief() {
+  return liveCatalog().map((item) => {
+    const sold = item.price != null;
+    const place = [item.section, item.aisle ? `aisle ${item.aisle}` : "", item.side, item.position]
+      .filter(Boolean)
+      .join(", ");
+    const money = sold ? `₹${item.price} per ${item.unit}` : "not sold alone, ask which kind";
+    const stock = item.stock == null ? "not sold alone" : item.stock === 0 ? "out of stock" : String(item.stock);
+    const aliases = (item.aliases || []).slice(0, 12).join(", ");
+    return `${item.id}: ${item.name}. ${place}. ${money}. stock ${stock}. also called ${aliases}`;
+  }).join("\n");
+}
+
+const learnedFilePath = path.join(__dirname, "data", "learned.json");
+
+function loadLearnedFile() {
+  try {
+    applyLearned(JSON.parse(fs.readFileSync(learnedFilePath, "utf8")));
+  } catch {
+    applyLearned({ groceries: [], notItems: [], phrases: {} });
+  }
+}
+
+function saveLearnedFile() {
+  fs.mkdirSync(path.dirname(learnedFilePath), { recursive: true });
+  const temporary = `${learnedFilePath}.tmp`;
+  fs.writeFileSync(temporary, JSON.stringify(learnedSnapshot()));
+  fs.renameSync(temporary, learnedFilePath);
+}
+
+function rememberGemini(heard, command) {
+  const guarded = liveCatalog().flatMap((item) => [item.id, item.name, ...(item.aliases || [])]);
+  noteLearned(heard, command, guarded);
+  try {
+    saveLearnedFile();
+  } catch (error) {
+    console.error("learned", error.message || error);
+  }
+}
+
+loadLearnedFile();
 
 function catalogDictionary() {
   const words = new Set();
@@ -243,7 +294,8 @@ async function understandWithGemini(heard, stageHint, language, situation) {
       contents: [{ role: "user", parts: [{ text: heard }] }],
       generationConfig: {
         temperature: 0,
-        maxOutputTokens: 48,
+        maxOutputTokens: 64,
+        thinkingConfig: { thinkingBudget: 0 },
       },
     }),
     signal: AbortSignal.timeout(12000),
@@ -310,7 +362,17 @@ async function understand(text, stage, language, asked, ip) {
     else {
       try {
         const gemini = await understandWithGemini(heard, stageHint, language, situation);
-        if (gemini?.text) return gemini;
+        if (gemini?.text) {
+          const parsed = parseAssist(gemini.text);
+          if (parsed.command) {
+            rememberGemini(heard, parsed.command);
+            return {
+              text: `${parsed.command} || ${parsed.language || language || "en"} || ${parsed.tone || "plain"}`,
+              source: "gemini",
+              language: parsed.language || gemini.language,
+            };
+          }
+        }
       } catch (error) {
         console.error("gemini", error.message || error);
       }
@@ -748,6 +810,11 @@ const server = http.createServer((req, res) => {
 
   if (url.pathname === "/api/status") {
     send(res, 200, JSON.stringify(speechStatus()), "application/json; charset=utf-8");
+    return;
+  }
+
+  if (url.pathname === "/api/learned" && req.method === "GET") {
+    send(res, 200, JSON.stringify(learnedSnapshot()), "application/json; charset=utf-8");
     return;
   }
 

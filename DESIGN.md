@@ -14,9 +14,9 @@ This is the design the running app follows. The catalog is the only source of ai
 
 ## Principles
 
-**One set of facts.** Every place, price, stock line, and bill total is read from a catalog row. Gemini and Grok are asked to return one short command. The client runs that command through `resolveUtterance` and keeps it only when it scores at least as well as the local hear.
+**One set of facts.** Every place, price, stock line, and bill total is read from a catalog row. Gemini and Grok are asked to return one short command. The client runs that command through `resolveUtterance` and keeps it when the shop understands it.
 
-**The common path does not wait on a model.** Browse, find, stock, quantity, and bill work with an empty `.env`. `/api/understand` runs only when the local score is weak. If Gemini fails, Grok is tried. If both fail or the budget is spent, the local answer stands.
+**Every spoken turn asks Gemini first** when a key is set. If that command resolves to a shop reply, it is the reply. Browse, find, stock, quantity, and bill still work with an empty `.env`. If Gemini fails, Grok is tried. If both fail, the model returns nothing the shop can run, or the budget is spent, the local answer stands.
 
 **A bill line needs a yes, and that yes is the sale.** Naming an item asks for a quantity, then asks for confirmation. Out-of-stock items get no aisle, no quantity, and no bill line. A quantity larger than the stock on hand is refused, and the shopper is told what is left. Saying yes posts one sale for that line. The catalog file lock subtracts the kilograms or the packs. A second browser that asks for the same last unit is refused. Saying yes again after the line is added does not add it a second time. Removing the line, or clearing the bill before payment, posts a return against that same sale. A sale the server refused is dropped and is not returned later.
 
@@ -48,7 +48,7 @@ This is the design the running app follows. The catalog is the only source of ai
 
 1. The browser hears a line and repairs the obvious mishear.
 2. `resolveUtterance` updates the session and returns what to say, in the shopper's language and in English.
-3. `needsAssist` in `resolve.js` decides when a weak result may call `/api/understand`. The rewrite is scored again. A worse rewrite is thrown away.
+3. Every turn calls `/api/understand` before the local hear. A rewrite that resolves to a shop reply is kept, including a lower-scoring one. “Say the item again” is thrown away and the local hear runs.
 4. The screen, the map, and the bill update from the catalog result.
 5. The session is saved in the tab.
 6. The reply is spoken, neural voice first.

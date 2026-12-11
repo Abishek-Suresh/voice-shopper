@@ -338,19 +338,50 @@ main {
   font-weight: 700;
 }
 
+.route,
 .marker {
   pointer-events: none;
 }
 
-.marker-ring {
-  fill: rgba(31, 122, 77, 0.16);
-  stroke: #1f7a4d;
+.route-casing {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 11;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.route-line {
+  fill: none;
+  stroke: #1a73e8;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 12 10;
+  animation: route-flow 0.7s linear infinite;
+}
+
+.you-ring {
+  fill: rgba(26, 115, 232, 0.18);
+  stroke: #1a73e8;
   stroke-width: 2;
   animation: ping 1.6s ease-out infinite;
 }
 
-.marker-dot {
-  fill: #1f7a4d;
+.you-dot {
+  fill: #1a73e8;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.pin-back {
+  fill: #fff;
+  stroke: #1a73e8;
+  stroke-width: 2;
+}
+
+.pin-dot {
+  fill: #1a73e8;
 }
 
 .place-board {
@@ -567,6 +598,10 @@ ul {
     opacity: 0;
     transform: scale(1.55);
   }
+}
+
+@keyframes route-flow {
+  to { stroke-dashoffset: -22; }
 }
 
 @keyframes breathe {

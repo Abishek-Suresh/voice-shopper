@@ -1,4 +1,6 @@
 import { catalog, childrenOf, sellable } from "./catalog.js";
+import { groceryName } from "./groceries.js";
+import { learnedBlocks } from "./learned.js";
 
 const fillers = [
   "naan", "romba", "nerama", "thedikittu", "iruken", "aana", "kandu",
@@ -569,10 +571,10 @@ function isUnclearAsk(text) {
 }
 
 function unclearLine(lang) {
-  const en = "I didn't catch a grocery item. Say a product like onion, milk, or rice — or ask what is in the store, the price, or your bill.";
+  const en = "Give me an item name to start with, like onion, milk, or rice.";
   if (lang === "ta") {
     return {
-      say: "பொருள் பெயர் கேட்கலையா மாதிரி இருக்கு. வெங்காயம், பால், அரிசி மாதிரி சொல்லுங்க — அல்லது கடையில் என்ன இருக்கு, விலை, பில்னு கேளுங்க.",
+      say: "ஒரு பொருள் பெயர் சொல்லுங்க. வெங்காயம், பால், அரிசி மாதிரி.",
       en,
       location: null,
       added: null,
@@ -580,7 +582,7 @@ function unclearLine(lang) {
   }
   if (lang === "hi") {
     return {
-      say: "कोई सामान साफ़ नहीं सुना. प्याज, दूध या चावल बोलो — या पूछो दुकान में क्या है, भाव, या बिल.",
+      say: "कोई सामान का नाम बोलो. प्याज, दूध या चावल जैसा.",
       en,
       location: null,
       added: null,
@@ -588,7 +590,7 @@ function unclearLine(lang) {
   }
   if (lang === "ml") {
     return {
-      say: "സാധനത്തിന്റെ പേര് വ്യക്തമായി കേട്ടില്ല. സവാള, പാൽ, അരി എന്നിവ പറയൂ — അല്ലെങ്കിൽ കടയിൽ എന്തുണ്ട്, വില, ബിൽ ചോദിക്കൂ.",
+      say: "ഒരു സാധനത്തിന്റെ പേര് പറയൂ. സവാള, പാൽ, അരി പോലെ.",
       en,
       location: null,
       added: null,
@@ -596,7 +598,7 @@ function unclearLine(lang) {
   }
   if (lang === "te") {
     return {
-      say: "సామాను పేరు స్పష్టంగా వినిపించలేదు. ఉల్లిపాయ, పాలు, బియ్యం చెప్పండి — లేదా దుకాణంలో ఏముంది, ధర, బిల్లు అడగండి.",
+      say: "ఒక సామాను పేరు చెప్పండి. ఉల్లిపాయ, పాలు, బియ్యం లాగా.",
       en,
       location: null,
       added: null,
@@ -604,7 +606,7 @@ function unclearLine(lang) {
   }
   if (lang === "kn") {
     return {
-      say: "ಸಾಮಾನಿನ ಹೆಸರು ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಈರುಳ್ಳಿ, ಹಾಲು, ಅಕ್ಕಿ ಹೇಳಿ — ಅಥವಾ ಅಂಗಡಿಯಲ್ಲಿ ಏನಿದೆ, ಬೆಲೆ, ಬಿಲ್ ಕೇಳಿ.",
+      say: "ಒಂದು ಸಾಮಾನಿನ ಹೆಸರು ಹೇಳಿ. ಈರುಳ್ಳಿ, ಹಾಲು, ಅಕ್ಕಿ ಹಾಗೆ.",
       en,
       location: null,
       added: null,
@@ -658,39 +660,39 @@ function asideLine(lang) {
   return { say: en, en, location: null, added: null };
 }
 
-function unknownItem(lang, name) {
-  if (!looksLikeProductName(name)) return unclearLine(lang);
-  const en = name
-    ? `We don't have ${name} in this store.`
-    : "That item is not in this store.";
+function namedGrocery(text, raw) {
+  return groceryName(text) || groceryName(raw) || "";
+}
+
+function trustedName(name) {
+  const value = String(name || "").replace(/[^a-zA-Z\s-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (value.length < 3) return "";
+  return value;
+}
+
+function unknownItem(lang, name, trusted = false) {
+  const grocery = trusted ? trustedName(name) : groceryName(name);
+  if (!grocery) return unclearLine(lang);
+  const shown = grocery.charAt(0).toUpperCase() + grocery.slice(1);
+  const en = `${shown} is not present in the shop.`;
   if (lang === "ta") {
-    const say = name
-      ? `${name} இந்த கடையில் இல்லை.`
-      : "அந்த பொருள் இந்த கடையில் இல்லை.";
+    const say = `${shown} இந்த கடையில் இல்லை.`;
     return { say, en, location: null, added: null };
   }
   if (lang === "hi") {
-    const say = name
-      ? `${name} इस दुकान में नहीं है.`
-      : "यह चीज़ इस दुकान में नहीं है.";
+    const say = `${shown} इस दुकान में नहीं है.`;
     return { say, en, location: null, added: null };
   }
   if (lang === "ml") {
-    const say = name
-      ? `${name} ഈ കടയിൽ ഇല്ല.`
-      : "ആ സാധനം ഈ കടയിൽ ഇല്ല.";
+    const say = `${shown} ഈ കടയിൽ ഇല്ല.`;
     return { say, en, location: null, added: null };
   }
   if (lang === "te") {
-    const say = name
-      ? `${name} ఈ దుకాణంలో లేదు.`
-      : "ఆ సామాను ఈ దుకాణంలో లేదు.";
+    const say = `${shown} ఈ దుకాణంలో లేదు.`;
     return { say, en, location: null, added: null };
   }
   if (lang === "kn") {
-    const say = name
-      ? `${name} ಈ ಅಂಗಡಿಯಲ್ಲಿ ಇಲ್ಲ.`
-      : "ಆ ಸಾಮಾನು ಈ ಅಂಗಡಿಯಲ್ಲಿ ಇಲ್ಲ.";
+    const say = `${shown} ಈ ಅಂಗಡಿಯಲ್ಲಿ ಇಲ್ಲ.`;
     return { say, en, location: null, added: null };
   }
   return { say: en, en, location: null, added: null };
@@ -878,6 +880,18 @@ function isPaidAsk(text) {
     /\bpanam (katti|pottuten|potuten)\b/,
     /\bpaise de diye\b/,
     /\bpayment ho gaya\b/,
+  ]);
+}
+
+function isFromEntrance(text) {
+  return matchesAny(text, [
+    /\b(start|begin|reset).{0,24}\b(entrance|door)\b/,
+    /\bfrom the (entrance|door)\b/,
+    /\b(i am|i'm|im) at the (entrance|door)\b/,
+    /\bback (at|to) the (entrance|door)\b/,
+    /\bmap from the (entrance|door)\b/,
+    /\b(vasal|vaasal).{0,12}(irundhu|lendhu)\b/,
+    /\b(darwaza|darwaze) se\b/,
   ]);
 }
 
@@ -1220,6 +1234,10 @@ export function detectIntent(raw, text, hits, session) {
   const spoken = clean(raw);
   const normalized = clean(text || raw);
   const found = Array.isArray(hits) ? hits : [];
+  if (/^not an item$/.test(spoken) || /^not an item$/.test(normalized)) return { intent: "unclear", entities: {} };
+  const missing = spoken.match(/^missing:\s+(.+)$/) || normalized.match(/^missing:\s+(.+)$/);
+  if (missing) return { intent: "unknown_item", entities: { name: missing[1].trim(), trusted: true } };
+  if (isFromEntrance(spoken) || isFromEntrance(normalized)) return { intent: "from_entrance", entities: {} };
   if (isClearBill(spoken) || isClearBill(normalized)) return { intent: "clear_bill", entities: {} };
   if (isRemoveAsk(spoken) || isRemoveAsk(normalized)) {
     return { intent: "remove", entities: { items: found } };
@@ -1253,16 +1271,19 @@ export function detectIntent(raw, text, hits, session) {
   if (isPriceAsk(spoken) || isStockAsk(spoken) || isFindAsk(spoken)
     || isPriceAsk(normalized) || isStockAsk(normalized) || isFindAsk(normalized)) {
     const name = askedName(text) || askedName(raw) || "";
-    if (!looksLikeProductName(name)) return { intent: "unclear", entities: {} };
-    return { intent: "unknown_item", entities: { name } };
+    if (learnedBlocks(spoken) || learnedBlocks(normalized)) return { intent: "unclear", entities: {} };
+    const grocery = namedGrocery(normalized, spoken) || namedGrocery(name, "");
+    if (!grocery) return { intent: "unclear", entities: {} };
+    return { intent: "unknown_item", entities: { name: grocery } };
   }
   if (session?.pending && (isYes(text) || isNo(text) || spokenAmount(text) != null)) {
     return { intent: "pending_answer", entities: {} };
   }
   if (contentWords(text).length || contentWords(raw).length) {
-    const name = askedName(text) || askedName(raw) || "";
-    if (!looksLikeProductName(name)) return { intent: "unclear", entities: {} };
-    return { intent: "unknown_item", entities: { name } };
+    if (learnedBlocks(spoken) || learnedBlocks(normalized)) return { intent: "unclear", entities: {} };
+    const grocery = namedGrocery(normalized, spoken) || namedGrocery(askedName(text) || askedName(raw), "");
+    if (!grocery) return { intent: "unclear", entities: {} };
+    return { intent: "unknown_item", entities: { name: grocery } };
   }
   return { intent: "unclear", entities: {} };
 }
@@ -1482,7 +1503,67 @@ function mapHits(hits) {
     .filter((item) => item && !fillers.includes(item.name.toLowerCase()));
 }
 
+const toneLead = {
+  polite: {
+    en: "Of course.",
+    ta: "சரிங்க.",
+    hi: "जी, ज़रूर.",
+    ml: "തീർച്ചയായും.",
+    te: "సరేండి.",
+    kn: "ಸರಿ.",
+  },
+  urgent: {
+    en: "Right away.",
+    ta: "உடனே.",
+    hi: "अभी बताता हूँ.",
+    ml: "ഉടനെ.",
+    te: "వెంటనే.",
+    kn: "ಈಗಲೇ.",
+  },
+  frustrated: {
+    en: "I hear you.",
+    ta: "புரியுது.",
+    hi: "समझ गया.",
+    ml: "മനസ്സിലായി.",
+    te: "అర్థమైంది.",
+    kn: "ಅರ್ಥ ಆಯ್ತು.",
+  },
+};
+
+export function hearTone(text) {
+  const value = clean(text);
+  if (!value) return "plain";
+  if (/\b(can'?t find|cannot find|still not|again and again|not finding|thedikitte|kedaikala|nahi mil|so annoying|romba neram)\b/.test(value)) {
+    return "frustrated";
+  }
+  if (/\b(quick|quickly|fast|hurry|jaldi|seekiram|vegam|bega|tondaraga|urgent)\b/.test(value)) return "urgent";
+  if (/\b(please|kindly|kripya|dayavu|meherbani|konjam|nandri|shukriya|dhanyavad|thanks|thank you)\b/.test(value)) {
+    return "polite";
+  }
+  const words = value.split(/\s+/).filter(Boolean);
+  if (words.length <= 2 && !/\b(where|what|how|kahan|evide|enna|ekkada)\b/.test(value)) return "brief";
+  return "plain";
+}
+
+function colorReply(result, lang, tone) {
+  const pack = toneLead[tone];
+  if (!result || !pack) return result;
+  const sayLead = pack[lang] || pack.en;
+  const enLead = pack.en;
+  const say = result.say || result.en || "";
+  const en = result.en || say;
+  if (!say || say.startsWith(sayLead)) return result;
+  return { ...result, say: `${sayLead} ${say}`.trim(), en: `${enLead} ${en}`.trim() };
+}
+
 export function resolveUtterance(raw, session) {
+  if (!session.tone) session.tone = hearTone(raw);
+  const tone = session.tone;
+  const result = resolveCore(raw, session);
+  return colorReply(result, session.language, tone);
+}
+
+function resolveCore(raw, session) {
   const text = hear(raw);
   const detected = languageOf(raw);
   const looking = isFindAsk(clean(raw)) || isPriceAsk(clean(raw)) || isStockAsk(clean(raw));
@@ -1510,7 +1591,7 @@ export function resolveUtterance(raw, session) {
   const intent = detectIntent(raw, text || raw, hits, session);
 
   if (session.pending?.stage === "qty" || session.pending?.stage === "bill") {
-    if (["browse", "help", "greet", "aside", "bill", "pay", "paid", "cancel", "clear_bill", "remove", "find", "unknown_item"].includes(intent.intent)) {
+    if (["browse", "help", "greet", "aside", "bill", "pay", "paid", "cancel", "clear_bill", "remove", "find", "unknown_item", "from_entrance"].includes(intent.intent)) {
       session.pending = null;
     } else if (intent.intent === "pending_answer" || shortAnswer || spokenAmount(text) != null || (!looking && (isYes(text) || isNo(text)))) {
       return answerPending(session, text, lang);
@@ -1579,6 +1660,18 @@ export function resolveUtterance(raw, session) {
       added: null,
     };
   }
+  if (intent.intent === "from_entrance") {
+    session.pending = null;
+    session.openParentId = null;
+    session.queue = [];
+    const en = "Starting from the entrance.";
+    if (lang === "ta") return { say: "வாசலிலிருந்து ஆரம்பிக்கிறேன்.", en, location: null, added: null, fromEntrance: true };
+    if (lang === "hi") return { say: "दरवाज़े से शुरू करते हैं.", en, location: null, added: null, fromEntrance: true };
+    if (lang === "ml") return { say: "വാതിലിൽ നിന്ന് തുടങ്ങാം.", en, location: null, added: null, fromEntrance: true };
+    if (lang === "te") return { say: "ద్వారం నుంచి మొదలు పెడతాం.", en, location: null, added: null, fromEntrance: true };
+    if (lang === "kn") return { say: "ಬಾಗಿಲಿನಿಂದ ಆರಂಭಿಸೋಣ.", en, location: null, added: null, fromEntrance: true };
+    return { say: en, en, location: null, added: null, fromEntrance: true };
+  }
   if (intent.intent === "greet") return greetLine(lang);
   if (intent.intent === "aside") return asideLine(lang);
   if (intent.intent === "unclear" || intent.intent === "clarify") return unclearLine(lang);
@@ -1602,7 +1695,9 @@ export function resolveUtterance(raw, session) {
   }
   if (intent.intent === "price") return priceLine(intent.entities.items[0], lang);
   if (intent.intent === "stock") return stockLine(intent.entities.items[0], lang);
-  if (intent.intent === "unknown_item") return unknownItem(lang, intent.entities.name || askedName(text));
+  if (intent.intent === "unknown_item") {
+    return unknownItem(lang, intent.entities.name || askedName(text), Boolean(intent.entities.trusted));
+  }
 
   if (session.openParentId) {
     const parent = catalog.find((item) => item.id === session.openParentId);
@@ -1810,7 +1905,7 @@ export function scoreResult(result, stage) {
   if (/In this store we have|In .+ we have/i.test(result.en)) score += 30;
   if (/rupees per|rupees\./i.test(result.en) && /How much|Add it/i.test(result.en) === false) score += 20;
   if (/Yes\.|is out of stock/i.test(result.en)) score += 20;
-  if (/don't have|not in this store/i.test(result.en)) score += 8;
+  if (/not present in the shop|don't have|not in this store/i.test(result.en)) score += 24;
   if (/Add it to the bill/i.test(result.en)) score += 18;
   if (/How much do you need/i.test(result.en) && result.location) score += 22;
   if (stalled(stage, result)) score -= 25;
@@ -1819,8 +1914,8 @@ export function scoreResult(result, stage) {
 }
 
 export function needsAssist(score, result, text) {
+  if (/not present in the shop|Give me an item name|Say the item again|didn't catch|don't have|not in this store/i.test(result.en || "")) return true;
   if (score < 20) return true;
-  if (/Say the item again|didn't catch|don't have|not in this store/i.test(result.en || "")) return true;
   if (String(text || "").trim().split(/\s+/).length >= 5 && score < 40) return true;
   return false;
 }

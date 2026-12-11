@@ -1,6 +1,8 @@
-import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, scoreResult, needsAssist, shortageReply, noteIfFinished, unrecordedReply } from "./resolve.js";
+import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, hearTone, scoreResult, shortageReply, noteIfFinished, unrecordedReply } from "./resolve.js";
+import { applyLearned, learnedPhrase, noteLearned, parseAssist } from "./learned.js";
 import { catalog, replaceCatalog, setStock } from "./catalog.js";
 import { qrSvg } from "./qr.js";
+import { routePath, routeTo } from "./route.js";
 
 const SESSION_KEY = "voice-shopper-session";
 
@@ -14,6 +16,10 @@ function loadSession() {
     session.queue = Array.isArray(saved.queue) ? saved.queue : [];
     session.bill = Array.isArray(saved.bill) ? saved.bill : [];
     session.pending = saved.pending || null;
+    session.stand = saved.stand && Number.isFinite(saved.stand.x) && Number.isFinite(saved.stand.y)
+      ? { x: saved.stand.x, y: saved.stand.y }
+      : null;
+    session.guidedId = saved.guidedId || null;
   } catch {
     /* a bad saved trip starts empty */
   }
@@ -28,6 +34,8 @@ function saveSession() {
       queue: session.queue,
       bill: session.bill,
       pending: session.pending,
+      stand: session.stand,
+      guidedId: session.guidedId,
     }));
   } catch {
     /* private mode can refuse storage; the live trip still works */
@@ -452,21 +460,32 @@ function renderBill() {
   else payNote.textContent = "Razorpay keys are not on this shop yet.";
 }
 
-function markAisle(item) {
+function markAisle(item, from = null) {
   const aisle = item && item.stock !== 0 ? String(item.aisle) : "";
   for (const el of document.querySelectorAll(".aisle")) {
     el.classList.toggle("on", el.dataset.aisle === aisle);
   }
   const marker = document.querySelector("#marker");
-  if (!marker) return;
-  const target = aisle ? document.querySelector(`.aisle[data-aisle="${aisle}"]`) : null;
-  if (!target) {
-    marker.classList.add("hidden");
-    return;
+  const route = document.querySelector("#route");
+  const line = document.querySelector("#route-line");
+  const casing = document.querySelector("#route-casing");
+  const note = document.querySelector("#plan-note");
+  const you = document.querySelector("#you");
+  const trip = routeTo(item, from);
+  if (!marker || !trip || !routePath(trip.points)) {
+    marker?.classList.add("hidden");
+    route?.classList.add("hidden");
+    if (note) note.textContent = "Top-down floor plan";
+    return null;
   }
-  const [x, y] = String(target.dataset.mark || "180,220").split(",");
-  marker.setAttribute("transform", `translate(${x}, ${y})`);
+  line?.setAttribute("d", "");
+  casing?.setAttribute("d", "");
+  route?.classList.add("hidden");
+  you?.setAttribute("transform", `translate(${trip.x}, ${trip.y})`);
+  marker.setAttribute("transform", `translate(${trip.x}, ${trip.y})`);
   marker.classList.remove("hidden");
+  if (note) note.textContent = "You are here";
+  return trip;
 }
 
 function hideShelf() {
@@ -518,18 +537,49 @@ function showShelf(result) {
 }
 
 function showPlace(result) {
+  if (result?.fromEntrance) {
+    session.stand = null;
+    const guided = catalog.find((row) => row.id === session.guidedId) || null;
+    hideShelf();
+    if (guided && guided.stock !== 0) {
+      const trip = markAisle(guided, null);
+      session.stand = trip ? { x: trip.x, y: trip.y } : null;
+      placeName.textContent = guided.name;
+      placeEn.textContent = `${guided.section} · aisle ${guided.aisle} · ${guided.side} side · ${guided.position}.`;
+    } else {
+      session.guidedId = null;
+      placeName.textContent = "Waiting for an item";
+      placeEn.textContent = "";
+      markAisle(null);
+    }
+    return;
+  }
   if (result?.shelf?.length) {
     showShelf(result);
     return;
   }
   hideShelf();
-  if (!result.location) return;
+  if (!result?.location) {
+    placeName.textContent = "Waiting for an item";
+    placeEn.textContent = "";
+    markAisle(null);
+    return;
+  }
   const item = result.location;
   placeName.textContent = `${item.name}`;
-  placeEn.textContent = item.stock === 0
-    ? "Out of stock"
-    : `${item.section} · aisle ${item.aisle} · ${item.side} side · ${item.position} · ${item.stock} in stock`;
-  markAisle(item.stock === 0 ? null : item);
+  if (item.stock === 0) {
+    placeEn.textContent = "Out of stock";
+    markAisle(null);
+    return;
+  }
+  const from = session.stand;
+  const trip = markAisle(item, from);
+  if (!trip) return;
+  session.stand = { x: trip.x, y: trip.y };
+  session.guidedId = item.id;
+  placeEn.textContent = from
+    ? `${item.section} · aisle ${item.aisle} · ${item.side} side · ${item.position} · ${item.stock} in stock.`
+    : `${item.section} · aisle ${item.aisle} · ${item.side} side · ${item.position} · ${item.stock} in stock.`;
 }
 
 function isRegionalLang(lang) {
@@ -1087,12 +1137,13 @@ function pickInterpretation(candidates, stage) {
   return best;
 }
 
-function needsGrokAssist(score, result, text) {
-  return grokReady && needsAssist(score, result, text);
+function projectReply(result) {
+  const line = String(result?.en || "").trim();
+  if (!line) return false;
+  return !/^Say the item again\.?$/i.test(line);
 }
 
 async function askGrok(text, stage) {
-  if (!grokReady) return null;
   try {
     const response = await fetch("/api/understand", {
       method: "POST",
@@ -1140,49 +1191,65 @@ async function handleTranscript(transcript, alternatives = []) {
   const priorLang = session.language;
   // Simple rule: regional speech → lock that language for bilingual reply + English line.
   lockShopperLanguage(text, alternatives);
+  session.tone = hearTone(text);
   try {
-    const candidates = [
-      text,
-      ...alternatives,
-      ...asrRepairCandidates(text),
-      ...alternatives.flatMap((alt) => asrRepairCandidates(alt)),
-    ];
-    let picked = pickInterpretation(candidates, stage);
-    let interpreted = picked.interpreted || text;
     const before = snapshotSession();
-    let result = resolveUtterance(interpreted, session);
-    let score = scoreResult(result, stage);
+    let picked = { heard: text, interpreted: text };
+    let interpreted = text;
+    let result = null;
 
-    if (needsGrokAssist(score, result, text)) {
-      restoreSession(before);
-      lockShopperLanguage(text, alternatives);
-      step.textContent = "Thinking…";
-      const assist = await askGrok(text, stage);
-      if (assist?.text) {
-        const assisted = normalizeUtterance(assist.text, stage) || assist.text;
-        const trial = snapshotSession();
-        lockShopperLanguage(text, alternatives);
-        const assistedResult = resolveUtterance(assisted, session);
-        const assistedScore = scoreResult(assistedResult, stage);
-        if (assistedScore >= score) {
-          picked = { heard: picked.heard || text, interpreted: assisted };
-          interpreted = assisted;
-          result = assistedResult;
-          score = assistedScore;
-        } else {
-          restoreSession(trial);
-          lockShopperLanguage(text, alternatives);
-          result = resolveUtterance(interpreted, session);
-        }
-      } else {
-        lockShopperLanguage(text, alternatives);
-        result = resolveUtterance(interpreted, session);
+    step.textContent = "Thinking…";
+    const assist = await askGrok(text, stage);
+    if (assist?.text) {
+      const parsed = parseAssist(assist.text);
+      if (["polite", "urgent", "frustrated"].includes(parsed.tone) && ["plain", "brief"].includes(session.tone)) {
+        session.tone = parsed.tone;
       }
+      noteLearned(text, parsed.command);
+      const rawAssist = parsed.command;
+      const classified = /^(missing:\s*.+|not an item)$/i.test(rawAssist);
+      const assisted = classified ? rawAssist : (normalizeUtterance(rawAssist, stage) || rawAssist);
+      lockShopperLanguage(text, alternatives);
+      if (isRegionalLang(parsed.language) && !isRegionalLang(languageOf(text))) {
+        session.language = parsed.language;
+      }
+      const assistedResult = resolveUtterance(assisted, session);
+      if (projectReply(assistedResult)) {
+        picked = { heard: text, interpreted: assisted };
+        interpreted = assisted;
+        result = assistedResult;
+      } else {
+        restoreSession(before);
+        lockShopperLanguage(text, alternatives);
+      }
+    }
+
+    if (!result) {
+      const taught = learnedPhrase(text);
+      if (taught) {
+        picked = { heard: text, interpreted: taught };
+        interpreted = taught;
+        result = resolveUtterance(taught, session);
+      }
+    }
+
+    if (!result) {
+      const candidates = [
+        text,
+        ...alternatives,
+        ...asrRepairCandidates(text),
+        ...alternatives.flatMap((alt) => asrRepairCandidates(alt)),
+      ];
+      picked = pickInterpretation(candidates, stage);
+      interpreted = picked.interpreted || text;
+      result = resolveUtterance(interpreted, session);
     }
 
     // Keep reply language tied to what the shopper spoke, not Gemini's English rewrite.
     lockShopperLanguage(text, alternatives);
     if (isRegionalLang(session.language) && result.en && result.say === result.en) {
+      restoreSession(before);
+      lockShopperLanguage(text, alternatives);
       result = resolveUtterance(interpreted, session);
     }
     const stockUpdate = await syncStock(billBefore);
@@ -1304,6 +1371,8 @@ async function loadStatus() {
     razorpayReady = Boolean(status.razorpay);
     razorpayLive = Boolean(status.razorpayLive);
     if (session.bill.length) renderBill();
+    const learned = await fetch("/api/learned");
+    if (learned.ok) applyLearned(await learned.json());
     cloud.textContent = status.message
       || (wisprReady
         ? (grokReady ? "Wispr + Grok ready" : "Wispr Flow ready")
@@ -1375,6 +1444,7 @@ async function claimPayment() {
   }
 }
 
+markAisle(null);
 loadStatus();
 refreshCatalog();
 claimPayment();

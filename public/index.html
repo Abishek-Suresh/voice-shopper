@@ -49,7 +49,7 @@
       <section class="panel plan">
         <div class="plan-head">
           <p class="label">Store map</p>
-          <p class="plan-note">Top-down floor plan</p>
+          <p class="plan-note" id="plan-note">Top-down floor plan</p>
         </div>
         <div class="floor" id="floor">
           <svg class="store-map" viewBox="0 0 360 464" role="img" aria-label="Supermarket floor plan">
@@ -134,9 +134,18 @@
               <text class="aisle-name" x="280" y="410" text-anchor="middle">Cash / Bill</text>
             </g>
 
+            <g id="route" class="route hidden">
+              <path id="route-casing" class="route-casing" d=""></path>
+              <path id="route-line" class="route-line" d=""></path>
+              <g id="you" transform="translate(180,424)">
+                <circle class="you-ring" r="12"></circle>
+                <circle class="you-dot" r="5"></circle>
+              </g>
+            </g>
+
             <g id="marker" class="marker hidden" transform="translate(0,0)">
-              <circle class="marker-ring" r="16"></circle>
-              <circle class="marker-dot" r="6"></circle>
+              <circle class="pin-back" r="9"></circle>
+              <circle class="pin-dot" r="4.5"></circle>
             </g>
           </svg>
         </div>

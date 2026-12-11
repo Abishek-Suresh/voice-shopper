@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createSession, resolveUtterance, upiLink, normalizeUtterance, detectIntent, needsAssist, noteIfFinished } from "./public/resolve.js";
+import { createSession, resolveUtterance, upiLink, normalizeUtterance, detectIntent, needsAssist, noteIfFinished, hearTone } from "./public/resolve.js";
+import { noteLearned } from "./public/learned.js";
+import { routePath, routeTo } from "./public/route.js";
 import { catalog, replaceCatalog } from "./public/catalog.js";
 import { createBudget } from "./budget.js";
 
@@ -169,25 +171,27 @@ assert.match(spoken.say, /இல்லை/);
 assert.match(spoken.en, /out of stock/i);
 
 const missing = resolveUtterance("xyzzy", createSession());
-assert.match(missing.en, /don't have|not in this store/i);
+assert.match(missing.en, /item name to start with/i);
 assert.equal(missing.say, missing.en);
+assert.match(resolveUtterance("laptop", createSession()).en, /item name to start with/i);
+assert.match(resolveUtterance("toothpaste", createSession()).en, /Toothpaste is not present in the shop/i);
 
 const mango = resolveUtterance("where is the mango", createSession());
-assert.match(mango.en, /don't have mango/i);
+assert.match(mango.en, /Mango is not present in the shop/i);
 assert.doesNotMatch(mango.en, /onion|tomato|banana|milk|rice|bread/i);
 assert.equal(mango.location, null);
 assert.equal(mango.added, null);
 
 const hindiMangoSession = createSession();
 const hindiMango = resolveUtterance("aam kahan hai", hindiMangoSession);
-assert.match(hindiMango.en, /don't have mango/i);
+assert.match(hindiMango.en, /Mango is not present in the shop/i);
 assert.equal(hindiMango.location, null);
 assert.equal(hindiMango.added, null);
 assert.equal(hindiMangoSession.language, "hi");
 assert.match(hindiMango.say, /[\u0900-\u097F]/);
 
 assert.equal(resolveUtterance("breadfruit", createSession()).location, null);
-assert.match(resolveUtterance("breadfruit", createSession()).en, /don't have/i);
+assert.match(resolveUtterance("breadfruit", createSession()).en, /not present in the shop/i);
 assert.equal(resolveUtterance("bandana", createSession()).location, null);
 assert.equal(resolveUtterance("panama", createSession()).location, null);
 assert.equal(resolveUtterance("breadboard", createSession()).location, null);
@@ -326,19 +330,19 @@ assert.match(bill.en, /40/);
 assert.equal(detectIntent("what else do you have in store", "what else do you have in store", [], createSession()).intent, "browse");
 
 const emptyAsk = resolveUtterance("please", createSession());
-assert.match(emptyAsk.en, /again|didn't catch|grocery item/i);
+assert.match(emptyAsk.en, /again|didn't catch|item name/i);
 
 const mishearTranslate = resolveUtterance("translate", createSession());
 assert.doesNotMatch(mishearTranslate.en, /don't have translate/i);
-assert.match(mishearTranslate.en, /didn't catch|grocery item|onion|milk/i);
+assert.match(mishearTranslate.en, /didn't catch|item name|onion|milk/i);
 
 const mishearElse = resolveUtterance("else", createSession());
 assert.doesNotMatch(mishearElse.en, /don't have else/i);
-assert.match(mishearElse.en, /In this store we have|didn't catch|grocery/i);
+assert.match(mishearElse.en, /In this store we have|didn't catch|item name/i);
 
 const mishearThanks = resolveUtterance("thank you", createSession());
 assert.doesNotMatch(mishearThanks.en, /don't have/i);
-assert.match(mishearThanks.en, /No problem|grocery item|onion/i);
+assert.match(mishearThanks.en, /No problem|item name|onion/i);
 
 const englishOnion = resolveUtterance("where is the onion", createSession());
 assert.equal(englishOnion.location.id, "onion");
@@ -485,7 +489,15 @@ clock.t += 24 * 60 * 60 * 1000;
 assert.equal(budget.snapshot().gemini.used, 0);
 assert.equal(budget.takeSpeech("shopper"), true);
 
+assert.match(resolveUtterance("missing: dragonfruit", createSession()).en, /Dragonfruit is not present in the shop/i);
+noteLearned("rambutan", "missing: rambutan");
+assert.match(resolveUtterance("rambutan", createSession()).en, /Rambutan is not present in the shop/i);
+assert.equal(hearTone("please where is the onion"), "polite");
+assert.match(resolveUtterance("please where is the onion", createSession()).en, /^Of course\./);
+assert.match(resolveUtterance("jaldi onion dikhao", createSession()).en, /^Right away\./);
+assert.match(resolveUtterance("not an item", createSession()).en, /item name to start with/i);
 assert.equal(needsAssist(10, { en: "Say the item again." }, "onion"), true);
+assert.equal(needsAssist(24, { en: "Give me an item name to start with, like onion, milk, or rice." }, "asdf"), true);
 assert.equal(needsAssist(50, { en: "Onion is in Vegetables. How much do you need?" }, "onion"), false);
 
 const budgetFile = path.join(os.tmpdir(), `voice-shopper-budget-${process.pid}.json`);
@@ -515,6 +527,25 @@ for (const row of family) {
 }
 assert.equal(catalog.some((item) => item.id === "aavin" && item.parentId === "milk"), true);
 
+const onionItem = catalog.find((item) => item.id === "onion");
+const riceItem = catalog.find((item) => item.id === "rice");
+const onionRoute = routeTo(onionItem);
+assert.equal(onionRoute.points[0][0], 180);
+assert.equal(onionRoute.points[0][1], 424);
+assert.ok(onionRoute.x < 180);
+assert.ok(onionRoute.y > 250);
+const riceFromOnion = routeTo(riceItem, { x: onionRoute.x, y: onionRoute.y });
+assert.deepEqual(riceFromOnion.points[0], [onionRoute.x, onionRoute.y]);
+assert.equal(riceFromOnion.x, 228);
+assert.equal(routeTo(riceItem).points[0][1], 424);
+assert.equal(routeTo({ ...onionItem, stock: 0 }), null);
+assert.match(routePath(onionRoute.points), /^M180 424/);
+const walked = createSession();
+resolveUtterance("onion", walked);
+const resetMap = resolveUtterance("start from the entrance", walked);
+assert.equal(resetMap.fromEntrance, true);
+assert.equal(walked.pending, null);
+assert.notEqual(resolveUtterance("near the entrance", createSession()).fromEntrance, true);
 console.log("resolve checks passed");
 await import("./route-test.mjs");
 await import("./services/admin-test.mjs");
