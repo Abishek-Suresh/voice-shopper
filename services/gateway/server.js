@@ -28,11 +28,10 @@ const pools = {
   shopper: pool("SHOPPER_UPSTREAMS"),
 };
 
-function pick(name) {
-  const members = pools[name].filter((member) => member.up);
+function pick(name, avoid) {
+  const members = pools[name].filter((member) => member.up && member !== avoid);
   if (!members.length) return null;
-  const chosen = members[Math.floor(Math.random() * members.length) % members.length];
-  return chosen;
+  return members[Math.floor(Math.random() * members.length)];
 }
 
 function probe(member) {
@@ -62,11 +61,23 @@ function send(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-function proxy(req, res, member, prefix) {
+function bufferRequest(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+function forward(res, member, prefix, req, body, tried) {
+  tried.add(member);
   const incoming = new URL(req.url || "/", "http://localhost");
   const target = new URL(incoming.pathname.replace(prefix, "") || "/", member.origin);
   target.search = incoming.search;
   const headers = { ...req.headers, host: target.host };
+  delete headers["transfer-encoding"];
+  headers["content-length"] = String(body.length);
   const upstream = http.request(target, { method: req.method, headers }, (response) => {
     res.writeHead(response.statusCode || 502, response.headers);
     response.pipe(res);
@@ -74,9 +85,22 @@ function proxy(req, res, member, prefix) {
   upstream.setTimeout(15000, () => upstream.destroy());
   upstream.on("error", () => {
     member.up = false;
+    const next = pick(member.role, member) || pools[member.role].find((row) => row.up && !tried.has(row));
+    if (next && !tried.has(next) && !res.headersSent) {
+      forward(res, next, prefix, req, body, tried);
+      return;
+    }
     if (!res.headersSent) send(res, 503, { error: `${member.role} unavailable` });
   });
-  req.pipe(upstream);
+  upstream.end(body);
+}
+
+function proxy(req, res, member, prefix) {
+  bufferRequest(req)
+    .then((body) => forward(res, member, prefix, req, body, new Set()))
+    .catch(() => {
+      if (!res.headersSent) send(res, 400, { error: "bad request" });
+    });
 }
 
 function fileFor(urlPath) {
