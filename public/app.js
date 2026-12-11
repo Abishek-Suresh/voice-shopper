@@ -341,9 +341,37 @@ async function startPayment() {
       name: "Voice Shopper",
       description: "Grocery bill",
       order_id: order.orderId,
-      callback_url: `${location.origin}/api/pay/callback`,
-      redirect: true,
       theme: { color: "#1f7a4d" },
+      handler: async (payment) => {
+        try {
+          const verified = await fetch("/api/pay/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              orderId: payment.razorpay_order_id,
+              paymentId: payment.razorpay_payment_id,
+              signature: payment.razorpay_signature,
+              lines: session.bill.map((line) => ({ id: line.id, amount: line.amount })),
+            }),
+          });
+          if (!verified.ok) throw new Error("payment was not verified");
+          for (const line of session.bill) line.paid = true;
+          paying = false;
+          settlePaidBill();
+        } catch (error) {
+          console.warn("razorpay", error);
+          paying = false;
+          renderBill();
+          payNote.textContent = "Razorpay did not confirm this bill. It is still open.";
+        }
+      },
+      modal: {
+        ondismiss: () => {
+          paying = false;
+          renderBill();
+          payNote.textContent = "Payment was cancelled. The bill is still open.";
+        },
+      },
     });
     checkout.on("payment.failed", () => {
       paying = false;
@@ -423,8 +451,8 @@ function renderBill() {
     upiId.hidden = true;
     upiId.textContent = "";
   }
-  if (razorpayReady && razorpayLive) payNote.textContent = "UPI, card, or netbanking. You come back here after Razorpay confirms the payment.";
-  else if (razorpayReady) payNote.textContent = "Razorpay test mode does not charge a real account. You come back here after it confirms the payment.";
+  if (razorpayReady && razorpayLive) payNote.textContent = "UPI, card, or netbanking. The bill closes after Razorpay confirms the payment.";
+  else if (razorpayReady) payNote.textContent = "Razorpay test mode does not charge a real account. The bill closes after Razorpay confirms the payment.";
   else payNote.textContent = "Razorpay keys are not on this shop yet.";
 }
 

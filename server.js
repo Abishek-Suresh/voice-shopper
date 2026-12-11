@@ -486,7 +486,8 @@ async function createRazorpayOrder(lines) {
     }),
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !payload.id) throw payError(502, "Razorpay did not open the payment");
+  if (response.status === 401) throw payError(401, "Razorpay did not accept the shop keys");
+  if (!response.ok || !payload.id) throw payError(500, "Razorpay did not open the payment");
   rememberOrder(payload.id, paise);
   return {
     keyId: process.env.RAZORPAY_KEY_ID,
