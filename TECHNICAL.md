@@ -118,6 +118,6 @@ Two Railway services share the GitHub repo `Abishek-Suresh/voice-shopper`.
 
 `Dockerfile` is the kiosk image: Node 22, Python, and `edge-tts`, then `node server.js` on port 3000. `Dockerfile.service` is the slim catalog and auth image. It does not install speech.
 
-`server.js` imports `budget.js`. A shopper image has to contain that file next to `server.js`. The current `Dockerfile` copies `package.json`, `server.js`, and `public/` only, so a container built from that file exits with `ERR_MODULE_NOT_FOUND` for `budget.js` until the copy line includes it. Local `node server.js` and `npm run stack` run from the repo root, where `budget.js` is present.
+`Dockerfile` copies `budget.js` next to `server.js`. The shopper process imports that file on startup. Local `node server.js` and `npm run stack` run from the repo root, where the same file already sits.
 
 To put the new link back on the round-2 shop floor, deploy commit `8261499` (tag `round-2`) on `voice-shopper-next`. The production URL is already that commit.

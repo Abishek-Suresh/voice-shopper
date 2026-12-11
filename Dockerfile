@@ -5,7 +5,7 @@ WORKDIR /app
 RUN apk add --no-cache python3 py3-pip \
   && pip3 install --no-cache-dir --break-system-packages edge-tts
 
-COPY package.json server.js ./
+COPY package.json server.js budget.js ./
 COPY public ./public
 
 ENV PORT=3000
