@@ -83,6 +83,7 @@ function speechStatus() {
     gemini,
     understand,
     razorpay: razorpayReady(),
+    razorpayLive: String(process.env.RAZORPAY_KEY_ID || "").startsWith("rzp_live_"),
     budget: budget.snapshot(),
     message,
   };
@@ -469,7 +470,7 @@ function rememberOrder(orderId, paise) {
 
 async function createRazorpayOrder(lines) {
   const { paise, summary } = billPaise(lines);
-  if (!razorpayReady()) throw payError(503, "Razorpay test keys are not set");
+  if (!razorpayReady()) throw payError(503, "Razorpay keys are not set");
   const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64");
   const response = await fetch("https://api.razorpay.com/v1/orders", {
     method: "POST",
@@ -495,6 +496,74 @@ async function createRazorpayOrder(lines) {
   };
 }
 
+async function confirmedPayment(orderId, paymentId, signature) {
+  if (!razorpayReady()) throw payError(503, "Razorpay keys are not set");
+  if (!orderId || !paymentId || !paymentMatches(orderId, paymentId, signature)) {
+    throw payError(400, "payment was not verified");
+  }
+  const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64");
+  const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+    headers: { Authorization: `Basic ${auth}` },
+  });
+  const payment = await response.json().catch(() => ({}));
+  if (!response.ok || payment.order_id !== orderId) throw payError(400, "payment was not verified");
+  if (payment.status !== "captured" && payment.status !== "authorized") throw payError(400, "payment was not verified");
+  const issued = issuedOrders.get(orderId);
+  if (issued && issued.paise !== Number(payment.amount)) throw payError(409, "the bill changed before payment");
+  issuedOrders.delete(orderId);
+  return { ok: true, paymentId, paise: Number(payment.amount), orderId };
+}
+
+function sealPaid(paise, orderId) {
+  const body = Buffer.from(JSON.stringify({
+    paise,
+    orderId,
+    exp: Date.now() + 10 * 60 * 1000,
+  })).toString("base64url");
+  const sig = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET).update(body).digest("base64url");
+  return `${body}.${sig}`;
+}
+
+function openPaid(token) {
+  const [body, sig] = String(token || "").split(".");
+  if (!body || !sig || !process.env.RAZORPAY_KEY_SECRET) return null;
+  const expected = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET).update(body).digest("base64url");
+  const given = Buffer.from(sig);
+  const wanted = Buffer.from(expected);
+  if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (!payload.exp || payload.exp < Date.now() || !Number.isFinite(payload.paise)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function cookieValue(req, name) {
+  const parts = String(req.headers.cookie || "").split(";");
+  for (const part of parts) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return decodeURIComponent(rest.join("="));
+  }
+  return "";
+}
+
+function paymentCookie(token, req) {
+  const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+  const value = token ? `${token}; Max-Age=600` : "; Max-Age=0";
+  return `vs-paid=${value}; HttpOnly; Path=/; SameSite=Lax${secure}`;
+}
+
+function redirect(res, location, cookie) {
+  res.writeHead(302, {
+    Location: location,
+    "Cache-Control": "no-store",
+    ...(cookie ? { "Set-Cookie": cookie } : {}),
+  });
+  res.end();
+}
+
 function paymentMatches(orderId, paymentId, signature) {
   const expected = createHmac("sha256", process.env.RAZORPAY_KEY_SECRET || "")
     .update(`${orderId}|${paymentId}`)
@@ -504,7 +573,7 @@ function paymentMatches(orderId, paymentId, signature) {
   return given.length === wanted.length && timingSafeEqual(given, wanted);
 }
 
-function readJson(req, maxBytes = 1_000_000) {
+function readText(req, maxBytes = 1_000_000) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -525,14 +594,22 @@ function readJson(req, maxBytes = 1_000_000) {
     });
     req.on("end", () => {
       if (settled) return;
-      try {
-        settled = true;
-        resolve(JSON.parse(Buffer.concat(chunks).toString() || "{}"));
-      } catch (error) {
-        fail(error);
-      }
+      settled = true;
+      resolve(Buffer.concat(chunks).toString());
     });
     req.on("error", fail);
+  });
+}
+
+function readJson(req) {
+  return readText(req).then((text) => JSON.parse(text || "{}"));
+}
+
+function readFields(req) {
+  return readText(req).then((text) => {
+    const type = String(req.headers["content-type"] || "");
+    if (type.includes("application/json")) return JSON.parse(text || "{}");
+    return Object.fromEntries(new URLSearchParams(text));
   });
 }
 
@@ -588,6 +665,29 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (url.pathname === "/api/pay/callback" && (req.method === "POST" || req.method === "GET")) {
+    const fields = req.method === "GET"
+      ? Promise.resolve(Object.fromEntries(url.searchParams))
+      : readFields(req);
+    fields
+      .then((body) => confirmedPayment(body.razorpay_order_id || body.orderId, body.razorpay_payment_id || body.paymentId, body.razorpay_signature || body.signature))
+      .then((paid) => redirect(res, "/?paid=1", paymentCookie(sealPaid(paid.paise, paid.orderId), req)))
+      .catch(() => redirect(res, "/?paid=0"));
+    return;
+  }
+
+  if (url.pathname === "/api/pay/result" && req.method === "GET") {
+    const paid = openPaid(cookieValue(req, "vs-paid"));
+    const headers = {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Set-Cookie": paymentCookie("", req),
+    };
+    res.writeHead(paid ? 200 : 401, headers);
+    res.end(JSON.stringify(paid ? { ok: true, paise: paid.paise } : { ok: false }));
+    return;
+  }
+
   if (url.pathname === "/api/pay/order" && req.method === "POST") {
     readJson(req)
       .then((body) => createRazorpayOrder(body.lines))
@@ -599,7 +699,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === "/api/pay/verify" && req.method === "POST") {
     readJson(req)
       .then((body) => {
-        if (!razorpayReady()) throw payError(503, "Razorpay test keys are not set");
+        if (!razorpayReady()) throw payError(503, "Razorpay keys are not set");
         const orderId = String(body.orderId || "");
         const paymentId = String(body.paymentId || "");
         const issued = issuedOrders.get(orderId);

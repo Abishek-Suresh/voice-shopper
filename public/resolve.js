@@ -1057,31 +1057,21 @@ function greetLine(lang) {
 function paidReceipt(lang, session) {
   if (!billTotal(session)) {
     const en = "The bill is empty.";
-    if (lang === "ta") return { say: "பில் காலி.", en, location: null, added: null, settled: false };
-    if (lang === "hi") return { say: "बिल खाली है.", en, location: null, added: null, settled: false };
-    if (lang === "ml") return { say: "ബിൽ ശൂന്യമാണ്.", en, location: null, added: null, settled: false };
-    if (lang === "te") return { say: "బిల్లు ఖాళీగా ఉంది.", en, location: null, added: null, settled: false };
-    if (lang === "kn") return { say: "ಬಿಲ್ ಖಾಲಿ ಇದೆ.", en, location: null, added: null, settled: false };
-    return { say: en, en, location: null, added: null, settled: false };
+    if (lang === "ta") return { say: "பில் காலி.", en, location: null, added: null };
+    if (lang === "hi") return { say: "बिल खाली है.", en, location: null, added: null };
+    if (lang === "ml") return { say: "ബിൽ ശൂന്യമാണ്.", en, location: null, added: null };
+    if (lang === "te") return { say: "బిల్లు ఖాళీగా ఉంది.", en, location: null, added: null };
+    if (lang === "kn") return { say: "ಬಿಲ್ ಖಾಲಿ ಇದೆ.", en, location: null, added: null };
+    return { say: en, en, location: null, added: null };
   }
-  session.bill = [];
-  session.pending = null;
-  session.openParentId = null;
-  session.queue = [];
-  const en = "Payment received. The bill is paid.";
-  if (lang === "ta") return { say: "பணம் வந்துடுச்சு. பில் முடிஞ்சிருச்சு.", en, location: null, added: null, settled: true };
-  if (lang === "hi") return { say: "भुगतान हो गया. बिल भर दिया.", en, location: null, added: null, settled: true };
-  if (lang === "ml") return { say: "പണം കിട്ടി. ബിൽ അടച്ചു.", en, location: null, added: null, settled: true };
-  if (lang === "te") return { say: "చెల్లింపు అయింది. బిల్లు అయిపోయింది.", en, location: null, added: null, settled: true };
-  if (lang === "kn") return { say: "ಪಾವತಿ ಆಯಿತು. ಬಿಲ್ ಆಯಿತು.", en, location: null, added: null, settled: true };
-  return { say: en, en, location: null, added: null, settled: true };
+  return { ...payLine(lang, session), pay: true };
 }
 
 function payLine(lang, session) {
   const total = billTotal(session);
   const en = total
-    ? `Your total is ${total} rupees. Tap Pay with Razorpay. UPI, card, or netbanking.`
-    : "Add items to the bill, then tap Pay with Razorpay.";
+    ? `Your total is ${total} rupees. Pay with Razorpay. You come back here after the payment succeeds.`
+    : "Add items to the bill, then pay with Razorpay.";
   if (lang === "ta") {
     const say = total
       ? `மொத்தம் ${total} ரூபாய். Razorpay-ல பணம் கட்டுங்க. UPI, கார்டு, நெட்பேங்கிங் ஆகும்.`

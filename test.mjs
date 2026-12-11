@@ -396,9 +396,10 @@ assert.doesNotMatch(longPayee, /pn=/);
 const paidTrip = createSession();
 paidTrip.bill = [{ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40, sold: true, saleId: "sale", lineId: "line" }];
 const paid = resolveUtterance("I paid", paidTrip);
-assert.equal(paid.settled, true);
-assert.equal(paidTrip.bill.length, 0);
-assert.equal(resolveUtterance("paid", createSession()).settled, false);
+assert.equal(paid.pay, true);
+assert.notEqual(paid.settled, true);
+assert.equal(paidTrip.bill.length, 1);
+assert.notEqual(resolveUtterance("paid", createSession()).pay, true);
 const stillOpen = createSession();
 stillOpen.bill = [{ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40 }];
 const cleared = resolveUtterance("clear the bill", stillOpen);
@@ -406,7 +407,8 @@ assert.notEqual(cleared.settled, true);
 assert.equal(stillOpen.bill.length, 0);
 const done = createSession();
 done.bill = [{ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40 }];
-assert.equal(resolveUtterance("payment done", done).settled, true);
+assert.equal(resolveUtterance("payment done", done).pay, true);
+assert.equal(done.bill.length, 1);
 
 // Grams must convert to kg — never "500 kg".
 const gramSession = createSession();

@@ -52,6 +52,16 @@ const unbound = await call("/api/pay/verify", {
   lines: [{ id: "onion", amount: 1 }],
 });
 assert.equal(unbound.status, 400);
+const callback = await fetch(`http://127.0.0.1:${port}/api/pay/callback`, {
+  method: "POST",
+  headers: { "Content-Type": "application/x-www-form-urlencoded" },
+  body: "razorpay_order_id=order_1&razorpay_payment_id=pay_1&razorpay_signature=nope",
+  redirect: "manual",
+});
+assert.equal(callback.status, 302);
+assert.match(callback.headers.get("location") || "", /paid=0/);
+const unpaidResult = await call("/api/pay/result");
+assert.equal(unpaidResult.status, 401);
 process.env.RAZORPAY_KEY_ID = "";
 process.env.RAZORPAY_KEY_SECRET = "";
 

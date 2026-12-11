@@ -53,7 +53,6 @@ const empty = document.querySelector("#empty");
 const total = document.querySelector("#total");
 const pay = document.querySelector("#pay");
 const payBtn = document.querySelector("#pay-btn");
-const upiPaid = document.querySelector("#upi-paid");
 const payNote = document.querySelector("#pay-note");
 const qr = document.querySelector("#qr");
 const upiId = document.querySelector("#upi-id");
@@ -62,6 +61,7 @@ const title = document.querySelector("#title");
 const earBoard = document.querySelector("#ear");
 
 let razorpayReady = false;
+let razorpayLive = false;
 let shopPay = { upiId: "", payee: "" };
 let paying = false;
 let recognition = null;
@@ -318,7 +318,7 @@ function settlePaidBill() {
 async function startPayment() {
   if (paying || !session.bill.length) return;
   if (!razorpayReady) {
-    if (!shopPay.upiId) payNote.textContent = "Razorpay test keys are not on this shop yet.";
+    payNote.textContent = "Razorpay keys are not on this shop yet.";
     return;
   }
   paying = true;
@@ -341,35 +341,9 @@ async function startPayment() {
       name: "Voice Shopper",
       description: "Grocery bill",
       order_id: order.orderId,
+      callback_url: `${location.origin}/api/pay/callback`,
+      redirect: true,
       theme: { color: "#1f7a4d" },
-      handler: async (payment) => {
-        try {
-          const verified = await fetch("/api/pay/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              orderId: payment.razorpay_order_id,
-              paymentId: payment.razorpay_payment_id,
-              signature: payment.razorpay_signature,
-              lines: session.bill.map((line) => ({ id: line.id, amount: line.amount })),
-            }),
-          });
-          if (!verified.ok) throw new Error("payment was not verified");
-          paying = false;
-          settlePaidBill();
-        } catch (error) {
-          console.warn("razorpay", error);
-          paying = false;
-          renderBill();
-          payNote.textContent = "Razorpay received the payment, but this shop could not verify it. The bill is still open.";
-        }
-      },
-      modal: {
-        ondismiss: () => {
-          paying = false;
-          renderBill();
-        },
-      },
     });
     checkout.on("payment.failed", () => {
       paying = false;
@@ -386,11 +360,6 @@ async function startPayment() {
 }
 
 payBtn?.addEventListener("click", () => startPayment());
-upiPaid?.addEventListener("click", () => {
-  if (!session.bill.length) return;
-  for (const line of session.bill) line.paid = true;
-  settlePaidBill();
-});
 
 function renderBill() {
   empty.classList.toggle("hidden", session.bill.length > 0);
@@ -454,11 +423,9 @@ function renderBill() {
     upiId.hidden = true;
     upiId.textContent = "";
   }
-  if (upiPaid) upiPaid.hidden = !link;
-  if (link && razorpayReady) payNote.textContent = "Scan the shop UPI, or pay with Razorpay. After the phone shows success, tap Paid by UPI.";
-  else if (link) payNote.textContent = "Scan the shop UPI. After the phone shows success, tap Paid by UPI.";
-  else if (razorpayReady) payNote.textContent = "UPI, card, or netbanking. Razorpay test mode does not charge a real account.";
-  else payNote.textContent = "Razorpay test keys are not on this shop yet.";
+  if (razorpayReady && razorpayLive) payNote.textContent = "UPI, card, or netbanking. You come back here after Razorpay confirms the payment.";
+  else if (razorpayReady) payNote.textContent = "Razorpay test mode does not charge a real account. You come back here after it confirms the payment.";
+  else payNote.textContent = "Razorpay keys are not on this shop yet.";
 }
 
 function markAisle(item) {
@@ -1194,21 +1161,6 @@ async function handleTranscript(transcript, alternatives = []) {
     if (isRegionalLang(session.language) && result.en && result.say === result.en) {
       result = resolveUtterance(interpreted, session);
     }
-    if (result.settled) {
-      for (const line of billBefore) line.paid = true;
-    }
-    if (result.pay && shopPay.upiId && !razorpayReady) {
-      const total = billTotal(session);
-      const en = `Your total is ${total} rupees. Scan the UPI code on the bill. Then say paid.`;
-      const say = {
-        ta: `மொத்தம் ${total} ரூபாய். பில்லில் இருக்கும் UPI குறியீட்டை ஸ்கேன் பண்ணுங்க. பிறகு paid சொல்லுங்க.`,
-        hi: `कुल ${total} रुपये. बिल पर UPI कोड स्कैन करें. फिर paid बोलो.`,
-        ml: `ആകെ ${total} രൂപ. ബില്ലിലെ UPI കോഡ് സ്കാൻ ചെയ്യൂ. ശേഷം paid എന്ന് പറയൂ.`,
-        te: `మొత్తం ${total} రూపాయలు. బిల్లులోని UPI కోడ్ స్కాన్ చేయండి. తర్వాత paid అనండి.`,
-        kn: `ಒಟ್ಟು ${total} ರೂಪಾಯಿ. ಬಿಲ್ಲಿನ UPI ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ. ನಂತರ paid ಎಂದು ಹೇಳಿ.`,
-      }[session.language] || en;
-      result = { ...result, say, en, pay: false };
-    }
     const stockUpdate = await syncStock(billBefore);
     if (stockUpdate?.shortage) result = stockUpdate.shortage;
     else if (result?.added && stockUpdate?.finished?.length) {
@@ -1326,6 +1278,7 @@ async function loadStatus() {
     wisprReady = Boolean(status.wispr);
     grokReady = Boolean(status.understand || status.grok);
     razorpayReady = Boolean(status.razorpay);
+    razorpayLive = Boolean(status.razorpayLive);
     if (session.bill.length) renderBill();
     cloud.textContent = status.message
       || (wisprReady
@@ -1366,8 +1319,41 @@ async function refreshCatalog() {
   }
 }
 
+async function claimPayment() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has("paid")) return;
+  const failed = params.get("paid") === "0";
+  history.replaceState(null, "", location.pathname);
+  if (failed) {
+    showTurn("Payment", {
+      say: "Razorpay did not take the payment. The bill is still open.",
+      en: "Razorpay did not take the payment. The bill is still open.",
+    });
+    renderBill();
+    return;
+  }
+  try {
+    const response = await fetch("/api/pay/result");
+    const payload = await response.json().catch(() => ({}));
+    const paise = Math.round(billTotal(session) * 100);
+    if (!response.ok || !payload.ok || (session.bill.length && payload.paise !== paise)) {
+      showTurn("Payment", {
+        say: "Razorpay did not confirm this bill. It is still open.",
+        en: "Razorpay did not confirm this bill. It is still open.",
+      });
+      renderBill();
+      return;
+    }
+    for (const line of session.bill) line.paid = true;
+    settlePaidBill();
+  } catch (error) {
+    console.warn("razorpay", error);
+  }
+}
+
 loadStatus();
 refreshCatalog();
+claimPayment();
 setInterval(refreshCatalog, 15000);
 window.speechSynthesis?.getVoices?.();
 window.speechSynthesis?.addEventListener?.("voiceschanged", () => {
