@@ -117,7 +117,7 @@ Two Railway services share the GitHub repo `Abishek-Suresh/voice-shopper`.
 | https://voice-shopper-production.up.railway.app | `voice-shopper` | Pinned to git tag `round-2`, commit `8261499`. Pushes to `main` do not deploy here. |
 | https://voice-shopper-next-production.up.railway.app | `voice-shopper-next` | Follows `main`. |
 
-`Dockerfile` is the kiosk image: Node 22, Python, and `edge-tts`, then `node server.js` on port 3000. `Dockerfile.service` is the slim catalog and auth image. It does not install speech.
+`Dockerfile` is the kiosk image: Node 22, Python, and `edge-tts`, then `node server.js` on port 3000. It also copies the catalog service so sale, return, and the shop UPI run in that one process. `Dockerfile.service` is the slim catalog and auth image. It does not install speech.
 
 `Dockerfile` copies `budget.js` next to `server.js`. The shopper process imports that file on startup. Local `node server.js` and `npm run stack` run from the repo root, where the same file already sits.
 
