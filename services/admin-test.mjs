@@ -250,6 +250,13 @@ const shopCleared = await request(gatewayPort, "/api/catalog/shop", {
 });
 assert.equal(shopCleared.status, 200);
 assert.equal(shopCleared.body.upiId, "");
+process.env.SHOP_UPI_ID = "shop@yapl";
+process.env.SHOP_PAYEE = "Voice shopper";
+const fromEnv = await request(gatewayPort, "/api/catalog/shop");
+assert.equal(fromEnv.body.upiId, "shop@yapl");
+assert.equal(fromEnv.body.payee, "Voice shopper");
+delete process.env.SHOP_UPI_ID;
+delete process.env.SHOP_PAYEE;
 
 const page = await request(gatewayPort, "/admin/");
 assert.equal(page.status, 200);

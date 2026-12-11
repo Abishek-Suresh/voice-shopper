@@ -263,7 +263,14 @@ function shopRecord(value) {
 }
 
 export function readShop() {
-  return shopRecord(readBook().shop);
+  const saved = shopRecord(readBook().shop);
+  if (saved.upiId) return saved;
+  const upiId = String(process.env.SHOP_UPI_ID || "").trim();
+  if (!upiId || !UPI_ID.test(upiId)) return saved;
+  return {
+    upiId,
+    payee: String(process.env.SHOP_PAYEE || "").trim().slice(0, 40),
+  };
 }
 
 export function saveShop(body) {

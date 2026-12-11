@@ -225,7 +225,7 @@ Shop floor: http://127.0.0.1:3000/
 Owner desk: http://127.0.0.1:3000/admin/  
 Local login, unless you set `ADMIN_USER` and `ADMIN_PASSWORD`: `owner` / `owner`
 
-The floor does not link to the desk. On the desk, **Shop UPI** saves the ID customers scan (`shop@bank`) and the name shown in their UPI app. Optional Razorpay test checkout uses `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` from `.env`. Those keys stay on the server. Without them, the scan path still works.
+The floor does not link to the desk. On the desk, **Shop UPI** saves the ID customers scan (`shop@bank`) and the name shown in their UPI app. If that field is empty, the shop uses `SHOP_UPI_ID` and `SHOP_PAYEE` from the host environment. Optional Razorpay test checkout uses `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` from `.env`. Those keys stay on the server. Without them, the scan path still works.
 
 Or with Docker, which publishes port 3000:
 
