@@ -1,7 +1,7 @@
 export const catalog = [
   {
     id: "aavin",
-    parentId: null,
+    parentId: "milk",
     name: "Aavin milk",
     aliases: ["aavin", "aavin paal", "aavin doodh", "ஆவின்", "ஆவின் பால்", "ആവിൻ", "ആവിൻ പാൽ"],
     variant: null,
@@ -66,6 +66,7 @@ export const catalog = [
     aliases: [
       "paal", "pal", "pall", "paul", "paal packet", "milk packet", "packet milk",
       "பால்", "பால் பேக்கெட்", "doodh", "dudh", "dhood", "दूध", "milk", "പാൽ", "പാൽ പായ്ക്കറ്റ്",
+      "paalu", "palu", "పాలు", "haalu", "ಹಾಲು",
     ],
     variant: null,
     section: "Dairy",
@@ -81,7 +82,7 @@ export const catalog = [
     id: "papaya",
     parentId: null,
     name: "Papaya",
-    aliases: ["pappaali", "papaali", "pappali", "papaya", "பப்பாளி", "papita", "papeeta", "पपीता", "പപ്പായ", "കപ്പളങ്ങ", "kappalanga", "pappaya"],
+    aliases: ["pappaali", "papaali", "pappali", "papaya", "பப்பாளி", "papita", "papeeta", "पपीता", "പപ്പായ", "കപ്പളങ്ങ", "kappalanga", "pappaya", "boppayi", "boppai", "బొప్పాయి", "ಪಪ್ಪಾಯಿ"],
     variant: null,
     section: "Vegetables",
     aisle: "1",
@@ -96,7 +97,7 @@ export const catalog = [
     id: "tomato",
     parentId: null,
     name: "Tomato",
-    aliases: ["thakkali", "thakali", "takali", "தக்காளி", "tamatar", "tamater", "टमाटर", "tomato", "തക്കാളി"],
+    aliases: ["thakkali", "thakali", "takali", "தக்காளி", "tamatar", "tamater", "टमाटर", "tomato", "തക്കാളി", "టమాటా", "ಟೊಮ್ಯಾಟೊ"],
     variant: null,
     section: "Vegetables",
     aisle: "1",
@@ -141,7 +142,7 @@ export const catalog = [
     id: "onion",
     parentId: null,
     name: "Onion",
-    aliases: ["vengayam", "வெங்காயம்", "pyaaz", "pyaz", "piyaz", "प्याज", "onion", "സവാള", "ഉള്ളി", "savala", "ulli"],
+    aliases: ["vengayam", "வெங்காயம்", "pyaaz", "pyaz", "piyaz", "प्याज", "onion", "സവാള", "ഉള്ളി", "savala", "ulli", "ullipaya", "ullipaaya", "erragadda", "ఉల్లిపాయ", "eerulli", "irulli", "ಈರುಳ್ಳಿ"],
     variant: null,
     section: "Vegetables",
     aisle: "1",
@@ -160,6 +161,7 @@ export const catalog = [
       "banana", "bananas", "vazhai", "vazhaipazham", "vaazhai", "vaazhaipazham",
       "vazhai pazham", "வாழை", "வாழைப்பழம்", "kela", "kele", "केला",
       "വാഴപ്പഴം", "വാഴ", "vazhappazham", "vazha",
+      "aratipandu", "arati pandu", "అరటిపండు", "balehannu", "ಬಾಳೆಹಣ್ಣು",
     ],
     variant: null,
     section: "Vegetables",
@@ -175,7 +177,7 @@ export const catalog = [
     id: "rice",
     parentId: null,
     name: "Rice",
-    aliases: ["arisi", "அரிசி", "chawal", "chaval", "चावल", "rice", "അരി", "ari"],
+    aliases: ["arisi", "அரிசி", "chawal", "chaval", "चावल", "rice", "അരി", "ari", "biyyam", "బియ్యం", "akki", "ಅಕ್ಕಿ"],
     variant: null,
     section: "Staples",
     aisle: "6",
@@ -190,7 +192,7 @@ export const catalog = [
     id: "bread",
     parentId: null,
     name: "Bread",
-    aliases: ["bread", "பிரட்", "double roti", "ബ്രെഡ്"],
+    aliases: ["bread", "பிரட்", "double roti", "ബ്രെഡ്", "బ్రెడ్", "ಬ್ರೆಡ್"],
     variant: null,
     section: "Bakery",
     aisle: "3",
@@ -202,6 +204,11 @@ export const catalog = [
     stock: 12,
   },
 ];
+
+export function replaceCatalog(rows) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  catalog.splice(0, catalog.length, ...rows);
+}
 
 export function childrenOf(parentId) {
   return catalog.filter((item) => item.parentId === parentId);

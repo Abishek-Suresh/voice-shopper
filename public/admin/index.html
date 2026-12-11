@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop catalog</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,700&family=Sora:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="eyebrow">Store owner</p>
+        <h1>Catalog</h1>
+      </div>
+      <div class="header-actions">
+        <a href="/">Shop floor</a>
+        <button type="button" id="logout" hidden>Log out</button>
+      </div>
+    </header>
+
+    <section id="login" class="card">
+      <h2>Owner login</h2>
+      <form id="login-form">
+        <label>Username <input name="username" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Enter</button>
+        <p id="login-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="desk" hidden>
+      <form id="item-form" class="card">
+        <h2 id="form-title">Add item</h2>
+        <input type="hidden" name="id">
+        <div class="grid">
+          <label>Name <input name="name" required></label>
+          <label>Section <input name="section" placeholder="Produce"></label>
+          <label>Aisle <input name="aisle" placeholder="1"></label>
+          <label>Side <input name="side" placeholder="left"></label>
+          <label>Position <input name="position" placeholder="front"></label>
+          <label id="price-field">Price <input name="price" inputmode="decimal"></label>
+          <label>Unit <input name="unit" placeholder="kg"></label>
+          <label id="stock-field">Stock <input name="stock" inputmode="numeric"></label>
+          <label class="wide">Spoken names, comma separated <input name="aliases" placeholder="onion, vengayam"></label>
+        </div>
+        <input type="hidden" name="parentId">
+        <input type="hidden" name="variant">
+        <label class="check"><input name="byWeight" type="checkbox"> Sold by weight</label>
+        <label class="check"><input name="hasVariants" type="checkbox"> Parent with variants</label>
+        <div id="family" hidden>
+          <p class="hint">Milk, then the brand Aavin, then slim, standard, and toned. Leave the brand blank when the variants sit on the parent, the way tomato does.</p>
+          <div id="brands"></div>
+          <button type="button" id="add-brand" class="quiet">Add brand</button>
+        </div>
+        <div class="row">
+          <button type="submit" id="save">Add item</button>
+          <button type="button" id="cancel" hidden>Cancel edit</button>
+        </div>
+        <p id="save-error" class="error" role="alert"></p>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Item</th><th>Aisle</th><th>Price</th><th>Stock</th><th></th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script src="/admin/admin.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+# Voice Shopper design
+
+This is the design the running app follows. It is a single-shopper kiosk, not a shared store system. The catalog is the only source of aisle, price, and stock. The shopper's trip lives in the browser. A model may rewrite a messy line into a catalog command, and it may not invent a product.
+
+## Pieces
+
+| Piece | Owns | Does not own |
+| --- | --- | --- |
+| `public/catalog.js` | Names, aliases, price, stock, aisle | The conversation |
+| `public/resolve.js` | Language, intent, quantity, confirm, bill | The microphone, the network, API keys |
+| `public/app.js` | Listening, the screen, when to ask for a rewrite, the saved trip | Prices and aisles |
+| `server.js` | Gemini, Grok, Wispr, neural speech | The bill |
+| `budget.js` | How many paid calls and speech clips are left | What the shopper meant |
+
+## Principles
+
+**One set of facts.** Every place, price, stock line, and bill total is read from a catalog row. Gemini and Grok are asked to return one short command. The client runs that command through `resolveUtterance` and keeps it only when it scores at least as well as the local hear.
+
+**The common path does not wait on a model.** Browse, find, stock, quantity, and bill work with an empty `.env`. `/api/understand` runs only when the local score is weak. If Gemini fails, Grok is tried. If both fail or the budget is spent, the local answer stands.
+
+**A bill line needs a yes.** Naming an item asks for a quantity, then asks for confirmation. Out-of-stock items get no aisle, no quantity, and no bill line. Saying yes again after the line is added does not add it a second time.
+
+**The trip stays in the browser.** Language, the open question, the queue, and the bill are saved in `sessionStorage` for this tab. A refresh keeps the bill. The server stores none of that, so a restart cannot corrupt a shopper's trip. Closing the tab starts a new trip.
+
+**Keys stay on the server.** The browser receives `/api/status`, which says whether assist is ready and how much of today's budget is used. It never receives `GEMINI_API_KEY` or `XAI_API_KEY`.
+
+**A flood cannot drain the keys.** The counts are saved in `data/budget.json` on this server, so a restart keeps the same day. They still reset at UTC midnight. One running server owns the file.
+
+| Limit | Default | After the cap |
+| --- | --- | --- |
+| Assist calls, one address, 10 minutes | 8 | Local catalog |
+| Assist calls, one address, one day | 24 | Local catalog |
+| Gemini calls, whole app, one day | 16 | Skip Gemini, try Grok |
+| Grok calls, whole app, one day | 40 | Local catalog |
+| Neural speech clips, one address, 10 minutes | 40 | Browser voice |
+
+`/api/status` includes `budget.gemini.used`, `budget.gemini.cap`, and the same pair for Grok. The server logs a line when a cap is hit.
+
+**Speech degrades.** `/api/speak` asks the server for a neural voice. A failure, or a speech-budget refusal, makes the page speak with the browser voice. Shopping does not stop.
+
+**Wispr is optional.** The code can send audio to Wispr Flow. It does that only when `WISPR_API_KEY` is set. Without it, Chrome listens.
+
+**What this design does not do.** Stock is a label, not a reservation. Two browsers can both be told the same units remain. There is no account and no database. Those would be a different product: a shared store, not this kiosk.
+
+## Request path
+
+1. The browser hears a line and repairs the obvious mishear.
+2. `resolveUtterance` updates the session and returns what to say, in the shopper's language and in English.
+3. `needsAssist` in `resolve.js` decides when a weak result may call `/api/understand`. The rewrite is scored again. A worse rewrite is thrown away.
+4. The screen, the map, and the bill update from the catalog result.
+5. The session is saved in the tab.
+6. The reply is spoken, neural voice first.
+
+## Run
+
+```bash
+node test.mjs
+node server.js
+```
+
+Open http://127.0.0.1:3000/ in Chrome and allow the microphone. No API key is required for the shopping flow.

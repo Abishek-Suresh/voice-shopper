@@ -1,0 +1,87 @@
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { checkPassword, hashPassword } from "../lib/password.js";
+import { readJson, writeJson } from "../lib/json-store.js";
+import { bearer, signToken } from "../lib/jwt.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, "../..");
+const file = process.env.OWNERS_FILE || path.join(root, "data", "owners.json");
+const secret = process.env.JWT_SECRET || "";
+const instance = process.env.INSTANCE || "auth";
+
+function owners() {
+  const saved = readJson(file, null);
+  if (Array.isArray(saved?.owners) && saved.owners.length) return saved.owners;
+  const username = process.env.ADMIN_USER || "owner";
+  const password = process.env.ADMIN_PASSWORD || "";
+  if (!password) return [];
+  const created = [{ username, passwordHash: hashPassword(password), role: "owner" }];
+  writeJson(file, { owners: created });
+  return created;
+}
+
+function send(res, status, body) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+export function createAuthServer() {
+  return http.createServer((req, res) => {
+    const url = new URL(req.url || "/", "http://localhost");
+    if (url.pathname === "/health") {
+      send(res, 200, { ok: true, role: "auth", instance });
+      return;
+    }
+    if (url.pathname === "/login" && req.method === "POST") {
+      readBody(req).then((body) => {
+        if (!secret) {
+          send(res, 503, { error: "JWT_SECRET is not set" });
+          return;
+        }
+        const owner = owners().find((row) => row.username === String(body.username || ""));
+        if (!owner || !checkPassword(body.password, owner.passwordHash)) {
+          send(res, 401, { error: "wrong username or password" });
+          return;
+        }
+        const token = signToken({ sub: owner.username, role: owner.role }, secret);
+        send(res, 200, { token, username: owner.username, role: owner.role });
+      }).catch(() => send(res, 400, { error: "bad request" }));
+      return;
+    }
+    if (url.pathname === "/me" && req.method === "GET") {
+      const owner = bearer(req, secret);
+      if (!owner?.sub) {
+        send(res, 401, { error: "login required" });
+        return;
+      }
+      send(res, 200, { username: owner.sub, role: owner.role });
+      return;
+    }
+    send(res, 404, { error: "not found" });
+  });
+}
+
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  const port = Number(process.env.PORT || 4201);
+  createAuthServer().listen(port, "0.0.0.0", () => {
+    console.log(`auth ${instance} on ${port}`);
+  });
+}

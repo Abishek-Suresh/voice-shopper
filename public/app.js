@@ -1,7 +1,40 @@
-import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish } from "./resolve.js";
+import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, scoreResult, needsAssist } from "./resolve.js";
+import { replaceCatalog } from "./catalog.js";
 import { qrSvg } from "./qr.js";
 
-const session = createSession();
+const SESSION_KEY = "voice-shopper-session";
+
+function loadSession() {
+  const session = createSession();
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
+    if (!saved || typeof saved !== "object") return session;
+    if (saved.language) session.language = saved.language;
+    session.openParentId = saved.openParentId || null;
+    session.queue = Array.isArray(saved.queue) ? saved.queue : [];
+    session.bill = Array.isArray(saved.bill) ? saved.bill : [];
+    session.pending = saved.pending || null;
+  } catch {
+    /* a bad saved trip starts empty */
+  }
+  return session;
+}
+
+function saveSession() {
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+      language: session.language,
+      openParentId: session.openParentId,
+      queue: session.queue,
+      bill: session.bill,
+      pending: session.pending,
+    }));
+  } catch {
+    /* private mode can refuse storage; the live trip still works */
+  }
+}
+
+const session = loadSession();
 const heard = document.querySelector("#heard");
 const interim = document.querySelector("#interim");
 const reply = document.querySelector("#reply");
@@ -40,32 +73,28 @@ let earLang = "auto"; // auto | ta | hi | ml | en — forces ASR / Wispr languag
 let wisprReady = false;
 let wisprLooping = false;
 let grokReady = false;
-let turnstileSiteKey = "";
-let turnstileWidgetId = null;
-let turnstileToken = "";
-let turnstileScript;
 let handlingTurn = false;
 let micStream = null;
 const player = new Audio();
 const silentClip = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
 let armToken = 0;
 let listenCycles = 0;
-const languageName = { ta: "Tamil", hi: "Hindi", ml: "Malayalam", en: "English" };
+const languageName = { ta: "Tamil", hi: "Hindi", ml: "Malayalam", te: "Telugu", kn: "Kannada", en: "English" };
 
 function asrLang() {
-  const forced = earLang !== "auto" ? earLang : session.language;
-  if (forced === "hi") return "hi-IN";
-  if (forced === "ml") return "ml-IN";
-  if (forced === "ta") return "ta-IN";
-  if (forced === "en") return "en-IN";
+  // Auto must stay on one recognizer. Pinning ta-IN after the first Tamil
+  // sentence makes the next Hindi sentence come back as Tamil.
+  if (earLang === "hi") return "hi-IN";
+  if (earLang === "ml") return "ml-IN";
+  if (earLang === "te") return "te-IN";
+  if (earLang === "kn") return "kn-IN";
+  if (earLang === "ta") return "ta-IN";
+  if (earLang === "en") return "en-IN";
   return "en-IN";
 }
 
 function wisprLangHint() {
   if (earLang !== "auto") return earLang;
-  if (session.language === "ta" || session.language === "hi" || session.language === "ml") {
-    return session.language;
-  }
   return "auto";
 }
 
@@ -74,9 +103,10 @@ function setEar(next) {
   for (const btn of earBoard?.querySelectorAll(".ear-btn") || []) {
     btn.classList.toggle("active", btn.dataset.ear === next);
   }
-  if (next === "ta" || next === "hi" || next === "ml" || next === "en") {
+  if (next === "ta" || next === "hi" || next === "ml" || next === "te" || next === "kn" || next === "en") {
     session.language = next;
     langPill.textContent = languageName[next] || "English";
+    saveSession();
   }
   // Recreate Chrome ASR on the matching locale; Tamil needs ta-IN / Wispr ["ta"].
   try {
@@ -202,59 +232,11 @@ async function recordWisprChunk(ms = 2400) {
   return new Blob(chunks, { type: "audio/webm" });
 }
 
-function loadTurnstileApi() {
-  if (window.turnstile) return Promise.resolve();
-  if (turnstileScript) return turnstileScript;
-  turnstileScript = new Promise((resolve, reject) => {
-    window.__voiceShopperTurnstile = () => resolve();
-    const script = document.createElement("script");
-    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=__voiceShopperTurnstile&render=explicit";
-    script.async = true;
-    script.onerror = () => reject(new Error("turnstile script"));
-    document.head.appendChild(script);
-  });
-  return turnstileScript;
-}
-
-async function armTurnstile(sitekey) {
-  turnstileSiteKey = String(sitekey || "");
-  if (!turnstileSiteKey || turnstileWidgetId != null) return;
-  try {
-    await loadTurnstileApi();
-  } catch {
-    turnstileSiteKey = "";
-    return;
-  }
-  let host = document.getElementById("turnstile");
-  if (!host) {
-    host = document.createElement("div");
-    host.id = "turnstile";
-    host.hidden = true;
-    document.body.appendChild(host);
-  }
-  turnstileWidgetId = window.turnstile.render(host, {
-    sitekey: turnstileSiteKey,
-    size: "invisible",
-    callback(token) {
-      turnstileToken = token || "";
-    },
-    "error-callback"() {
-      turnstileToken = "";
-    },
-  });
-}
-
-async function guardedFetch(url, options) {
-  const headers = new Headers(options.headers || {});
-  if (turnstileToken) headers.set("cf-turnstile-response", turnstileToken);
-  return fetch(url, { ...options, headers });
-}
-
 async function transcribeWisprBlob(webmBlob) {
   const wav = await webmToWav16k(webmBlob);
   const audio = await blobToBase64(wav);
   if (!audio) return null;
-  const response = await guardedFetch("/api/transcribe", {
+  const response = await fetch("/api/transcribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ audio, language: wisprLangHint() }),
@@ -273,7 +255,7 @@ async function runWisprLoop() {
       continue;
     }
     try {
-      const webm = await recordWisprChunk(earLang === "ta" || earLang === "ml" ? 2800 : 2400);
+      const webm = await recordWisprChunk(earLang === "ta" || earLang === "ml" || earLang === "te" || earLang === "kn" ? 2800 : 2400);
       if (!webm || speaking) continue;
       const text = await transcribeWisprBlob(webm);
       if (text) handleTranscript(text, [text]);
@@ -376,7 +358,11 @@ function showShelf(result) {
         ? "कोई चीज़ बोलो"
         : session.language === "ml"
           ? "ഒരു സാധനം പറയൂ"
-          : "Say any item to find it";
+          : session.language === "te"
+            ? "ఒక సామాను చెప్పండి"
+            : session.language === "kn"
+              ? "ಒಂದು ಸಾಮಾನು ಹೇಳಿ"
+              : "Say any item to find it";
   }
   shelfList.replaceChildren();
   rows.forEach((item, index) => {
@@ -415,7 +401,7 @@ function showPlace(result) {
 }
 
 function isRegionalLang(lang) {
-  return lang === "ta" || lang === "hi" || lang === "ml";
+  return lang === "ta" || lang === "hi" || lang === "ml" || lang === "te" || lang === "kn";
 }
 
 /**
@@ -479,14 +465,16 @@ function showTurn(text, result) {
 }
 
 // Lock one browser voice per language for the whole page session.
-const lockedVoices = { ta: null, hi: null, ml: null, en: null };
+const lockedVoices = { ta: null, hi: null, ml: null, te: null, kn: null, en: null };
 // Stick to neural or browser per language so the voice does not flip mid-trip.
-const speakPath = { ta: null, hi: null, ml: null, en: null };
+const speakPath = { ta: null, hi: null, ml: null, te: null, kn: null, en: null };
 
 function voiceKey(lang) {
   if (lang === "hi") return "hi";
   if (lang === "ta") return "ta";
   if (lang === "ml") return "ml";
+  if (lang === "te") return "te";
+  if (lang === "kn") return "kn";
   return "en";
 }
 
@@ -530,6 +518,20 @@ function pickVoice(lang) {
       /google\s*malayalam/i,
       /^ml(-|_)/i,
     ],
+    te: [
+      /shruti/i,
+      /mohan/i,
+      /google\s*తెలుగు/i,
+      /google\s*telugu/i,
+      /^te(-|_)/i,
+    ],
+    kn: [
+      /sapna/i,
+      /gagan/i,
+      /google\s*ಕನ್ನಡ/i,
+      /google\s*kannada/i,
+      /^kn(-|_)/i,
+    ],
     en: [
       /neerja/i,
       /google\s*us\s*english/i,
@@ -553,7 +555,7 @@ function pickVoice(lang) {
     hit = null;
   }
   if (!hit) {
-    const langPrefix = key === "hi" ? /^hi/i : key === "ta" ? /^ta/i : key === "ml" ? /^ml/i : /^en/i;
+    const langPrefix = { hi: /^hi/i, ta: /^ta/i, ml: /^ml/i, te: /^te/i, kn: /^kn/i, en: /^en/i }[key] || /^en/i;
     hit = voices
       .filter((voice) => langPrefix.test(voice.lang))
       .sort((a, b) => voiceNaturalScore(b) - voiceNaturalScore(a))[0] || null;
@@ -575,11 +577,11 @@ function prepSpeechText(text) {
 }
 
 function hasIndicScript(text) {
-  return /[\u0B80-\u0BFF\u0900-\u097F\u0D00-\u0D7F]/.test(String(text || ""));
+  return /[\u0B80-\u0BFF\u0900-\u097F\u0D00-\u0D7F\u0C00-\u0C7F\u0C80-\u0CFF]/.test(String(text || ""));
 }
 
 function isPunctuationOnly(text) {
-  return !/[0-9A-Za-z\u0B80-\u0BFF\u0900-\u097F\u0D00-\u0D7F]/.test(String(text || ""));
+  return !/[0-9A-Za-z\u0B80-\u0BFF\u0900-\u097F\u0D00-\u0D7F\u0C00-\u0C7F\u0C80-\u0CFF]/.test(String(text || ""));
 }
 
 /** Split on sentence ends so full stops get a real pause. Avoid comma-splitting Indic text. */
@@ -695,7 +697,7 @@ function speakBrowserChunk(text, lang) {
       return;
     }
     utterance.lang = voice?.lang
-      || (key === "hi" ? "hi-IN" : key === "ta" ? "ta-IN" : key === "ml" ? "ml-IN" : "en-IN");
+      || ({ hi: "hi-IN", ta: "ta-IN", ml: "ml-IN", te: "te-IN", kn: "kn-IN" }[key] || "en-IN");
     if (voice) utterance.voice = voice;
     utterance.pitch = 1;
     utterance.rate = key === "en" ? 0.92 : 0.88;
@@ -743,7 +745,7 @@ async function fetchClip(text, lang) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await guardedFetch("/api/speak", {
+    const response = await fetch("/api/speak", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: spoken, lang }),
@@ -859,29 +861,6 @@ function restoreSession(saved) {
   session.pending = saved.pending;
 }
 
-function stalled(stage, result) {
-  if (stage === "qty") return /How much do you need\?$/.test(result.en);
-  if (stage === "bill") return /Add it to the bill\?$/.test(result.en);
-  if (stage === "variant") return /Which one\?/.test(result.en);
-  return /Say the item again/.test(result.en);
-}
-
-function scoreResult(result, stage) {
-  let score = 0;
-  if (result.added) score += 60;
-  if (result.location && result.location.stock !== 0) score += 35;
-  if (result.location && result.location.stock === 0) score += 25;
-  if (/In this store we have|In .+ we have/i.test(result.en)) score += 30;
-  if (/rupees per|rupees\./i.test(result.en) && /How much|Add it/i.test(result.en) === false) score += 20;
-  if (/Yes\.|is out of stock/i.test(result.en)) score += 20;
-  if (/don't have|not in this store/i.test(result.en)) score += 8;
-  if (/Add it to the bill/i.test(result.en)) score += 18;
-  if (/How much do you need/i.test(result.en) && result.location) score += 22;
-  if (stalled(stage, result)) score -= 25;
-  if (/Say the item again/i.test(result.en)) score -= 40;
-  return score;
-}
-
 function pickInterpretation(candidates, stage) {
   const unique = [];
   for (const candidate of candidates) {
@@ -903,18 +882,13 @@ function pickInterpretation(candidates, stage) {
 }
 
 function needsGrokAssist(score, result, text) {
-  if (!grokReady) return false;
-  if (score < 20) return true;
-  if (/Say the item again|didn't catch|don't have|not in this store/i.test(result.en || "")) return true;
-  // Long natural asks — local intents often miss these.
-  if (String(text || "").trim().split(/\s+/).length >= 5 && score < 40) return true;
-  return false;
+  return grokReady && needsAssist(score, result, text);
 }
 
 async function askGrok(text, stage) {
   if (!grokReady) return null;
   try {
-    const response = await guardedFetch("/api/understand", {
+    const response = await fetch("/api/understand", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1008,6 +982,7 @@ async function handleTranscript(transcript, alternatives = []) {
     showTurn(picked.heard || text, result);
     showPlace(result);
     renderBill();
+    saveSession();
     speak(result.say, result.en, session.language);
     if (session.language !== priorLang && asrLang() !== asrLangCode) {
       try {
@@ -1113,7 +1088,6 @@ async function loadStatus() {
     const status = await response.json();
     wisprReady = Boolean(status.wispr);
     grokReady = Boolean(status.understand || status.grok);
-    if (status.turnstile && status.turnstileSiteKey) armTurnstile(status.turnstileSiteKey);
     cloud.textContent = status.message
       || (wisprReady
         ? (grokReady ? "Wispr + Grok ready" : "Wispr Flow ready")
@@ -1128,7 +1102,24 @@ async function loadStatus() {
   }
 }
 
+langPill.textContent = languageName[session.language] || "English";
+if (session.bill.length) renderBill();
+if (session.pending?.stage === "qty") step.textContent = "How much do you need?";
+if (session.pending?.stage === "bill") step.textContent = "Add it to the bill?";
+async function refreshCatalog() {
+  try {
+    const response = await fetch("/api/catalog/items");
+    if (!response.ok) return;
+    const payload = await response.json();
+    replaceCatalog(payload.items);
+  } catch {
+    /* seed catalog remains the aisle list */
+  }
+}
+
 loadStatus();
+refreshCatalog();
+setInterval(refreshCatalog, 15000);
 window.speechSynthesis?.getVoices?.();
 window.speechSynthesis?.addEventListener?.("voiceschanged", () => {
   window.speechSynthesis.getVoices();
@@ -1142,5 +1133,7 @@ pickVoice("en");
 pickVoice("ta");
 pickVoice("hi");
 pickVoice("ml");
+pickVoice("te");
+pickVoice("kn");
 listen();
 ensureMic().catch(() => {});

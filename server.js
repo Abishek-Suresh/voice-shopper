@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { catalog } from "./public/catalog.js";
+import { createBudget } from "./budget.js";
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -54,10 +55,6 @@ function understandEnabled() {
   return geminiEnabled() || grokEnabled();
 }
 
-function turnstileEnabled() {
-  return Boolean(process.env.TURNSTILE_SITE_KEY && process.env.TURNSTILE_SECRET_KEY);
-}
-
 function understandProvider() {
   if (geminiEnabled()) return "gemini";
   if (grokEnabled()) return "grok";
@@ -83,8 +80,7 @@ function speechStatus() {
     grok,
     gemini,
     understand,
-    turnstile: turnstileEnabled(),
-    turnstileSiteKey: turnstileEnabled() ? process.env.TURNSTILE_SITE_KEY : "",
+    budget: budget.snapshot(),
     message,
   };
 }
@@ -94,73 +90,13 @@ function clientIp(req) {
   return forwarded || req.socket?.remoteAddress || "";
 }
 
-const GEMINI_DAILY_CAP = Number(process.env.GEMINI_DAILY_CAP || 16);
-const GROK_DAILY_CAP = Number(process.env.GROK_DAILY_CAP || 40);
-const ASSIST_IP_BURST = Number(process.env.ASSIST_IP_BURST || 8);
-const ASSIST_IP_DAILY = Number(process.env.ASSIST_IP_DAILY || 24);
-const llmBudget = { day: "", gemini: 0, grok: 0, ips: new Map() };
-
-function llmBudgetToday() {
-  const day = new Date().toISOString().slice(0, 10);
-  if (llmBudget.day !== day) {
-    llmBudget.day = day;
-    llmBudget.gemini = 0;
-    llmBudget.grok = 0;
-    llmBudget.ips.clear();
-  }
-  return llmBudget;
-}
-
-function assistBucket(ip) {
-  const state = llmBudgetToday();
-  let bucket = state.ips.get(ip);
-  if (!bucket) {
-    bucket = { stamps: [], day: 0 };
-    state.ips.set(ip, bucket);
-  }
-  const now = Date.now();
-  bucket.stamps = bucket.stamps.filter((stamp) => now - stamp < 10 * 60 * 1000);
-  return bucket;
-}
-
-function takeAssistSlot(ip) {
-  const bucket = assistBucket(ip);
-  if (bucket.stamps.length >= ASSIST_IP_BURST || bucket.day >= ASSIST_IP_DAILY) return false;
-  bucket.stamps.push(Date.now());
-  bucket.day += 1;
-  return true;
-}
-
-function takeProviderCall(provider, cap) {
-  const state = llmBudgetToday();
-  if (state[provider] >= cap) return false;
-  state[provider] += 1;
-  return true;
-}
-
-async function verifyTurnstile(token, ip) {
-  const body = new URLSearchParams();
-  body.set("secret", process.env.TURNSTILE_SECRET_KEY);
-  body.set("response", token);
-  if (ip) body.set("remoteip", ip);
-  const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
-  const data = await response.json();
-  if (data.success !== true) console.error("turnstile rejected");
-}
-
-function withTurnstile(req, res, next) {
-  next();
-  if (!turnstileEnabled()) return;
-  const token = String(req.headers["cf-turnstile-response"] || "").trim().slice(0, 2048);
-  if (!token) return;
-  verifyTurnstile(token, clientIp(req)).catch((error) => {
-    console.error("turnstile", error.message || error);
-  });
-}
+const budget = createBudget({
+  geminiDaily: Number(process.env.GEMINI_DAILY_CAP || 16),
+  grokDaily: Number(process.env.GROK_DAILY_CAP || 40),
+  assistBurst: Number(process.env.ASSIST_IP_BURST || 8),
+  assistDaily: Number(process.env.ASSIST_IP_DAILY || 24),
+  speechBurst: Number(process.env.SPEAK_IP_BURST || 40),
+}, () => Date.now(), process.env.BUDGET_PATH || path.join(__dirname, "data", "budget.json"));
 
 function understandSystemPrompt(stageHint, language, situation) {
   return [
@@ -176,6 +112,7 @@ function understandSystemPrompt(stageHint, language, situation) {
     "- find item → one catalog alias (onion, vengayam, paal, doodh, thakkali, savala, …)",
     "- milk/tomato variant → standard | toned | slim | country | bangalore",
     "- browse store → what is in the store",
+    "- Hindi list of the shop (kya kya hai, kaun kaun se items hain, dukaan mein kya hai, store mein kya saman hai) → what is in the store",
     "- help → help",
     "- bill → what is on my bill",
     "- pay → pay with upi",
@@ -203,6 +140,8 @@ function languageHintFromLine(line) {
   if (/\b(savala|ulli|evide)\b/i.test(line) || /[\u0D00-\u0D7F]/.test(line)) {
     return "ml";
   }
+  if (/\b(ullipaya|paalu|biyyam|boppayi)\b/i.test(line) || /[\u0C00-\u0C7F]/.test(line)) return "te";
+  if (/\b(eerulli|haalu|akki|balehannu)\b/i.test(line) || /[\u0C80-\u0CFF]/.test(line)) return "kn";
   return "";
 }
 
@@ -244,6 +183,8 @@ function wisprLanguages(lang) {
   if (key === "ta" || key === "ta-in" || key === "tamil") return ["ta"];
   if (key === "hi" || key === "hi-in" || key === "hindi") return ["hi"];
   if (key === "ml" || key === "ml-in" || key === "malayalam") return ["ml"];
+  if (key === "te" || key === "te-in" || key === "telugu") return ["te"];
+  if (key === "kn" || key === "kn-in" || key === "kannada") return ["kn"];
   if (key === "en" || key === "en-in" || key === "english") return ["en"];
   // Auto: English + Hindi detect; Tamil/Malayalam need an explicit ear tap.
   return ["en", "hi"];
@@ -350,7 +291,8 @@ async function understand(text, stage, language, asked, ip) {
   if (!heard || !understandEnabled()) {
     return { text: heard, source: "catalog", language: "" };
   }
-  if (!takeAssistSlot(ip || "unknown")) {
+  if (!budget.takeAssist(ip || "unknown")) {
+    console.info("assist budget: shopper cap, staying on catalog");
     return { text: "", source: "catalog", language: "" };
   }
   const situation = String(asked || "").trim().slice(0, 240)
@@ -358,20 +300,26 @@ async function understand(text, stage, language, asked, ip) {
   const stageHint = String(stage || "find");
 
   // Prefer Gemini when a key is present; fall back to Grok.
-  if (geminiEnabled() && takeProviderCall("gemini", GEMINI_DAILY_CAP)) {
-    try {
-      const gemini = await understandWithGemini(heard, stageHint, language, situation);
-      if (gemini?.text) return gemini;
-    } catch (error) {
-      console.error("gemini", error.message || error);
+  if (geminiEnabled()) {
+    if (!budget.takeProvider("gemini")) console.info("assist budget: gemini daily cap");
+    else {
+      try {
+        const gemini = await understandWithGemini(heard, stageHint, language, situation);
+        if (gemini?.text) return gemini;
+      } catch (error) {
+        console.error("gemini", error.message || error);
+      }
     }
   }
-  if (grokEnabled() && takeProviderCall("grok", GROK_DAILY_CAP)) {
-    try {
-      const grok = await understandWithGrok(heard, stageHint, language, situation);
-      if (grok?.text) return grok;
-    } catch (error) {
-      console.error("grok", error.message || error);
+  if (grokEnabled()) {
+    if (!budget.takeProvider("grok")) console.info("assist budget: grok daily cap");
+    else {
+      try {
+        const grok = await understandWithGrok(heard, stageHint, language, situation);
+        if (grok?.text) return grok;
+      } catch (error) {
+        console.error("grok", error.message || error);
+      }
     }
   }
   return { text: "", source: "catalog", language: "" };
@@ -381,12 +329,16 @@ function neuralVoice(lang) {
   if (lang === "hi") return "hi-IN-SwaraNeural";
   if (lang === "ta") return "ta-IN-PallaviNeural";
   if (lang === "ml") return "ml-IN-SobhanaNeural";
+  if (lang === "te") return "te-IN-ShrutiNeural";
+  if (lang === "kn") return "kn-IN-SapnaNeural";
   if (lang === "en") return "en-IN-NeerjaNeural";
   return "";
 }
 
 function neuralVoiceFallback(lang) {
   if (lang === "ml") return "ml-IN-MidhunNeural";
+  if (lang === "te") return "te-IN-MohanNeural";
+  if (lang === "kn") return "kn-IN-GaganNeural";
   if (lang === "hi") return "hi-IN-MadhurNeural";
   if (lang === "ta") return "ta-IN-ValluvarNeural";
   if (lang === "en") return "en-IN-PrabhatNeural";
@@ -514,48 +466,52 @@ function send(res, status, body, type) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
+  if (url.pathname === "/health") {
+    send(res, 200, JSON.stringify({ ok: true, role: "shopper" }), "application/json; charset=utf-8");
+    return;
+  }
   if (url.pathname === "/api/status") {
     send(res, 200, JSON.stringify(speechStatus()), "application/json; charset=utf-8");
     return;
   }
 
   if (url.pathname === "/api/understand" && req.method === "POST") {
-    withTurnstile(req, res, () => {
-      readJson(req, 8000)
-        .then((body) => understand(body.text, body.stage, body.language, body.asked, clientIp(req)))
-        .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
-        .catch(() => send(res, 200, JSON.stringify({ text: "", source: "catalog" }), "application/json; charset=utf-8"));
-    });
+    readJson(req, 8000)
+      .then((body) => understand(body.text, body.stage, body.language, body.asked, clientIp(req)))
+      .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
+      .catch(() => send(res, 200, JSON.stringify({ text: "", source: "catalog" }), "application/json; charset=utf-8"));
     return;
   }
 
   if (url.pathname === "/api/transcribe" && req.method === "POST") {
-    withTurnstile(req, res, () => {
-      if (!process.env.WISPR_API_KEY) {
-        send(res, 503, JSON.stringify({ text: "", source: "none", error: "WISPR_API_KEY not set" }), "application/json; charset=utf-8");
-        return;
-      }
-      readJson(req)
-        .then((body) => transcribeWithWispr(body.audio, body.language || body.lang))
-        .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
-        .catch((error) => {
-          console.error(error);
-          send(res, 502, JSON.stringify({ text: "", source: "wispr", error: "transcribe failed" }), "application/json; charset=utf-8");
-        });
-    });
+    if (!process.env.WISPR_API_KEY) {
+      send(res, 503, JSON.stringify({ text: "", source: "none", error: "WISPR_API_KEY not set" }), "application/json; charset=utf-8");
+      return;
+    }
+    readJson(req)
+      .then((body) => transcribeWithWispr(body.audio, body.language || body.lang))
+      .then((result) => send(res, 200, JSON.stringify(result), "application/json; charset=utf-8"))
+      .catch((error) => {
+        console.error(error);
+        send(res, 502, JSON.stringify({ text: "", source: "wispr", error: "transcribe failed" }), "application/json; charset=utf-8");
+      });
     return;
   }
 
   if (url.pathname === "/api/speak" && req.method === "POST") {
-    withTurnstile(req, res, () => {
-      readJson(req)
-        .then((body) => synthesize(String(body.text || "").slice(0, 500), body.lang))
-        .then((audio) => send(res, 200, audio, "audio/mpeg"))
-        .catch((error) => {
-          console.error(error);
-          send(res, 503, "speech unavailable", "text/plain; charset=utf-8");
-        });
-    });
+    if (!budget.takeSpeech(clientIp(req))) {
+      console.info("speech budget: browser voice");
+      send(res, 429, "speech budget", "text/plain; charset=utf-8");
+      req.resume();
+      return;
+    }
+    readJson(req)
+      .then((body) => synthesize(String(body.text || "").slice(0, 500), body.lang))
+      .then((audio) => send(res, 200, audio, "audio/mpeg"))
+      .catch((error) => {
+        console.error(error);
+        send(res, 503, "speech unavailable", "text/plain; charset=utf-8");
+      });
     return;
   }
 
@@ -576,6 +532,11 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(port, "0.0.0.0", () => {
-  console.log(`Aisle voice listening on ${port}`);
-});
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  server.listen(port, "0.0.0.0", () => {
+    console.log(`Aisle voice listening on ${port}`);
+  });
+}
+
+export { server };

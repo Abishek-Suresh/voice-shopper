@@ -21,6 +21,8 @@ function clean(text) {
 
 export function languageOf(text) {
   const value = clean(text);
+  if (/[\u0C00-\u0C7F]/.test(value)) return "te";
+  if (/[\u0C80-\u0CFF]/.test(value)) return "kn";
   if (/[\u0D00-\u0D7F]/.test(value)) return "ml";
   if (/[\u0B80-\u0BFF]/.test(value)) return "ta";
   if (/[\u0900-\u097F]/.test(value)) return "hi";
@@ -31,20 +33,26 @@ export function languageOf(text) {
   if (/\b(savala|ulli|evide|entha|enthu|undu|undo|malayalam|cherkku|cherkanam|aano|kappalanga|pappaya|vazhappazham|vazha)\b/.test(value)) {
     return "ml";
   }
+  if (/\b(ullipaya|ullipaaya|erragadda|paalu|biyyam|boppayi|boppai|aratipandu|ekkada|avunu|telugu)\b/.test(value)) {
+    return "te";
+  }
+  if (/\b(eerulli|irulli|neerulli|haalu|akki|balehannu|houdu|haudu|angadi|kannada)\b/.test(value)) {
+    return "kn";
+  }
   // Romanized Tamil cues — include enna/irukku/shop la (ASR never writes Tamil script).
   if (/\b(paal|pal|pall|paul|pool|pearl|parle|pol|pappaali|papaali|pappali|papali|thakkali|thakali|vengayam|arisi|vazhai|vaazhai|vazhaipazham|vaazhaipazham|naan|nerama|romba|roman|thedikittu|kedaiika|maatingithu|serkavum|serthudunga|serthunga|serthu|vidunga|venda|vendam|illa|illai|aam|ama|rendu|onnu|moonu|arai|billil|pannunga|podunga|enn|enna|ethu|evlo|iruku|irukku|irukka|irukarthu|venum|venu|vaanganum|vanganum|wanganum|wantanum|vaanga|vanga|kadai|kadaiyil|kadaila)\b/.test(value)
     || /\b(shop|store|kadai)\s*la\b/.test(value)
     || /\benna\s+enna\b/.test(value)) {
     return "ta";
   }
-  if (/\b(doodh|dudh|dhood|papita|papeeta|tamatar|tamater|pyaaz|pyaz|piyaz|chawal|chaval|kela|kele|kahan|kaha|chahiye|haan|han|nahi|nahin|mujhe|kripya|jod|jodo|kitna|kitni|dukaan)\b/.test(value)) {
+  if (/\b(doodh|dudh|dhood|papita|papeeta|tamatar|tamater|pyaaz|pyaz|piyaz|chawal|chaval|kela|kele|kahan|kaha|chahiye|haan|han|nahi|nahin|mujhe|kripya|jod|jodo|kitna|kitni|dukaan|dukan|dookan|dokaan|kya|kaun|kon|kaunse|kaunsi|konsa|konsi|saman|samaaan|saamaan|cheezein|cheezien|cheez|cheeze|vastu|maujood|mojood|uplabdh|hain)\b/.test(value)) {
     return "hi";
   }
   return "en";
 }
 
 function isRegional(lang) {
-  return lang === "ta" || lang === "hi" || lang === "ml";
+  return lang === "ta" || lang === "hi" || lang === "ml" || lang === "te" || lang === "kn";
 }
 
 function isBriefReply(text) {
@@ -53,7 +61,7 @@ function isBriefReply(text) {
   const words = value.split(/\s+/).filter(Boolean);
   if (words.length <= 4 && spokenAmount(value) != null) return true;
   // Short yes/qty leftovers stay in the shopper's regional language.
-  if (/^(yes|yeah|yep|ok|okay|no|nope|haan|han|aam|ama|seri|sari|aano|athe|venda|vendam|illa|nahi|nahin)\b/i.test(value)
+  if (/^(yes|yeah|yep|ok|okay|no|nope|haan|han|aam|ama|seri|sari|aano|athe|venda|vendam|illa|nahi|nahin|avunu|houdu|haudu|vaddu|beda)\b/i.test(value)
     && words.length <= 8) {
     return true;
   }
@@ -133,8 +141,6 @@ function sortedAliases() {
   return rows;
 }
 
-const aliasIndex = sortedAliases();
-
 function editDistance(a, b) {
   if (a === b) return 0;
   if (!a.length) return b.length;
@@ -154,6 +160,7 @@ function editDistance(a, b) {
 }
 
 function findHits(text) {
+  const aliasIndex = sortedAliases();
   const folded = fold(text);
   const tokens = folded.split(" ").filter(Boolean);
   const hits = [];
@@ -307,6 +314,7 @@ function isYes(text) {
     "ஆமா", "ஆம்", "சரி", "சேர்க்கவும்", "சேர்த்துடுங்க", "சேர்த்துடு",
     "हाँ", "हां", "जी", "जोड़",
     "ആണോ", "അതെ", "ശരി", "ചേർക്കൂ",
+    "avunu", "houdu", "haudu", "అవును", "ಹೌದು",
   ])) return true;
   const folded = fold(text);
   if (/\b(serth|serk|seth|jod|add|haan|han|aam|ama|seri|sari|kripya|please|aano|athe|cherk)\b/.test(folded)
@@ -345,7 +353,7 @@ function mangledBillYes(text) {
 
 function isNo(text) {
   if (isYes(text)) return false;
-  if (hears(text, ["no", "nope", "nah", "venda", "vendam", "illa", "illai", "nahi", "nahin", "வேண்டாம்", "இல்ல", "नहीं"])) {
+  if (hears(text, ["no", "nope", "nah", "venda", "vendam", "illa", "illai", "nahi", "nahin", "vaddu", "beda", "வேண்டாம்", "இல்ல", "नहीं", "వద్దు", "ಬೇಡ"])) {
     return true;
   }
   const folded = fold(text);
@@ -354,47 +362,47 @@ function isNo(text) {
 }
 
 const spokenName = {
-  aavin: { ta: "ஆவின் பால்", hi: "आविन दूध", ml: "ആവിൻ പാൽ" },
-  "aavin-standard": { ta: "ஆவின் ஸ்டாண்டர்ட் பால்", hi: "आविन स्टैंडर्ड दूध", ml: "ആവിൻ സ്റ്റാൻഡേർഡ് പാൽ" },
-  "aavin-toned": { ta: "ஆவின் டோன்ட் பால்", hi: "आविन टोन्ड दूध", ml: "ആവിൻ ടോൺഡ് പാൽ" },
-  "aavin-slim": { ta: "ஆவின் ஸ்லிம் பால்", hi: "आविन स्लिम दूध", ml: "ആവിൻ സ്ലിം പാൽ" },
-  milk: { ta: "பால்", hi: "दूध", ml: "പാൽ" },
-  papaya: { ta: "பப்பாளி", hi: "पपीता", ml: "പപ്പായ" },
-  tomato: { ta: "தக்காளி", hi: "टमाटर", ml: "തക്കാളി" },
-  "tomato-country": { ta: "நாட்டு தக்காளி", hi: "देशी टमाटर", ml: "നാടൻ തക്കാളി" },
-  "tomato-bangalore": { ta: "பெங்களூர் தக்காளி", hi: "बैंगलोर टमाटर", ml: "ബെംഗളൂരു തക്കാളി" },
-  onion: { ta: "வெங்காயம்", hi: "प्याज", ml: "സവാള" },
-  banana: { ta: "வாழைப்பழம்", hi: "केला", ml: "വാഴപ്പഴം" },
-  rice: { ta: "அரிசி", hi: "चावल", ml: "അരി" },
-  bread: { ta: "பிரட்", hi: "ब्रेड", ml: "ബ്രെഡ്" },
+  aavin: { ta: "ஆவின் பால்", hi: "आविन दूध", ml: "ആവിൻ പാൽ", te: "ఆవిన్ పాలు", kn: "ಆವಿನ್ ಹಾಲು" },
+  "aavin-standard": { ta: "ஆவின் ஸ்டாண்டர்ட் பால்", hi: "आविन स्टैंडर्ड दूध", ml: "ആവിൻ സ്റ്റാൻഡേർഡ് പാൽ", te: "ఆవిన్ స్టాండర్డ్ పాలు", kn: "ಆವಿನ್ ಸ್ಟ್ಯಾಂಡರ್ಡ್ ಹಾಲು" },
+  "aavin-toned": { ta: "ஆவின் டோன்ட் பால்", hi: "आविन टोन्ड दूध", ml: "ആവിൻ ടോൺഡ് പാൽ", te: "ఆవిన్ టోన్డ్ పాలు", kn: "ಆವಿನ್ ಟೋನ್ಡ್ ಹಾಲು" },
+  "aavin-slim": { ta: "ஆவின் ஸ்லிம் பால்", hi: "आविन स्लिम दूध", ml: "ആവിൻ സ്ലിം പാൽ", te: "ఆవిన్ స్లిమ్ పాలు", kn: "ಆವಿನ್ ಸ್ಲಿಮ್ ಹಾಲು" },
+  milk: { ta: "பால்", hi: "दूध", ml: "പാൽ", te: "పాలు", kn: "ಹಾಲು" },
+  papaya: { ta: "பப்பாளி", hi: "पपीता", ml: "പപ്പായ", te: "బొప్పాయి", kn: "ಪಪ್ಪಾಯಿ" },
+  tomato: { ta: "தக்காளி", hi: "टमाटर", ml: "തക്കാളി", te: "టమాటా", kn: "ಟೊಮ್ಯಾಟೊ" },
+  "tomato-country": { ta: "நாட்டு தக்காளி", hi: "देशी टमाटर", ml: "നാടൻ തക്കാളി", te: "నాటు టమాటా", kn: "ನಾಟಿ ಟೊಮ್ಯಾಟೊ" },
+  "tomato-bangalore": { ta: "பெங்களூர் தக்காளி", hi: "बैंगलोर टमाटर", ml: "ബെംഗളൂരു തക്കാളി", te: "బెంగళూరు టమాటా", kn: "ಬೆಂಗಳೂರು ಟೊಮ್ಯಾಟೊ" },
+  onion: { ta: "வெங்காயம்", hi: "प्याज", ml: "സവാള", te: "ఉల్లిపాయ", kn: "ಈರುಳ್ಳಿ" },
+  banana: { ta: "வாழைப்பழம்", hi: "केला", ml: "വാഴപ്പഴം", te: "అరటిపండు", kn: "ಬಾಳೆಹಣ್ಣು" },
+  rice: { ta: "அரிசி", hi: "चावल", ml: "അരി", te: "బియ్యం", kn: "ಅಕ್ಕಿ" },
+  bread: { ta: "பிரட்", hi: "ब्रेड", ml: "ബ്രെഡ്", te: "బ్రెడ్", kn: "ಬ್ರೆಡ್" },
 };
 
 const spokenSection = {
-  Vegetables: { ta: "காய்கறிகள்", hi: "सब्ज़ी", ml: "പച്ചക്കറികൾ" },
-  Dairy: { ta: "பால் பொருட்கள்", hi: "डेयरी", ml: "പാൽ ഉൽപ്പന്നങ്ങൾ" },
-  Staples: { ta: "மளிகை", hi: "राशन", ml: "അരി ധാന്യങ്ങൾ" },
-  Bakery: { ta: "பேக்கரி", hi: "बेकरी", ml: "ബേക്കറി" },
+  Vegetables: { ta: "காய்கறிகள்", hi: "सब्ज़ी", ml: "പച്ചക്കറികൾ", te: "కూరగాయలు", kn: "ತರಕಾರಿಗಳು" },
+  Dairy: { ta: "பால் பொருட்கள்", hi: "डेयरी", ml: "പാൽ ഉൽപ്പന്നങ്ങൾ", te: "పాల ఉత్పత్తులు", kn: "ಹಾಲಿನ ಉತ್ಪನ್ನಗಳು" },
+  Staples: { ta: "மளிகை", hi: "राशन", ml: "അരി ധാന്യങ്ങൾ", te: "సరుకులు", kn: "ದಿನಸಿ" },
+  Bakery: { ta: "பேக்கரி", hi: "बेकरी", ml: "ബേക്കറി", te: "బేకరీ", kn: "ಬೇಕರಿ" },
 };
 
 const spokenSide = {
-  left: { ta: "இடது பக்கம்", hi: "बाईं तरफ", ml: "ഇടത് ഭാഗം" },
-  right: { ta: "வலது பக்கம்", hi: "दाईं तरफ", ml: "വലത് ഭാഗം" },
+  left: { ta: "இடது பக்கம்", hi: "बाईं तरफ", ml: "ഇടത് ഭാഗം", te: "ఎడమ వైపు", kn: "ಎಡಬದಿ" },
+  right: { ta: "வலது பக்கம்", hi: "दाईं तरफ", ml: "വലത് ഭാഗം", te: "కుడి వైపు", kn: "ಬಲಬದಿ" },
 };
 
 const spokenPosition = {
-  "near the front": { ta: "முன்பக்கம்", hi: "आगे", ml: "മുൻഭാഗത്ത്" },
-  "first bay": { ta: "முதல் அலமாரி", hi: "पहली शेल्फ", ml: "ആദ്യ ഷെൽഫ്" },
-  "second bay": { ta: "இரண்டாவது அலமாரி", hi: "दूसरी शेल्फ", ml: "രണ്ടാം ഷെൽഫ്" },
-  "third bay": { ta: "மூன்றாவது அலமாரி", hi: "तीसरी शेल्फ", ml: "മൂന്നാം ഷെൽഫ്" },
-  "milk shelves": { ta: "பால் அலமாரி", hi: "दूध की शेल्फ", ml: "പാൽ ഷെൽഫ്" },
-  "halfway along": { ta: "பாதி தூரத்தில்", hi: "बीच में", ml: "നടുവിൽ" },
-  "tomato bay": { ta: "தக்காளி அலமாரி", hi: "टमाटर की शेल्फ", ml: "തക്കാളി ഷെൽഫ്" },
-  "first tomato crate": { ta: "முதல் பெட்டி", hi: "पहली टोकरी", ml: "ആദ്യ ക്രേറ്റ്" },
-  "second tomato crate": { ta: "இரண்டாவது பெட்டி", hi: "दूसरी टोकरी", ml: "രണ്ടാം ക്രേറ്റ്" },
-  "near the entrance": { ta: "நுழைவுக்கு அருகில்", hi: "प्रवेश के पास", ml: "പ്രവേശനത്തിനടുത്ത്" },
-  "fruit bay near the back": { ta: "பின் பக்கம் பழ அலமாரி", hi: "पीछे फल की शेल्फ", ml: "പിന്നിൽ പഴം ഷെൽഫ്" },
-  "middle of the aisle": { ta: "வரிசையின் நடுவில்", hi: "गलियारे के बीच में", ml: "വരിയുടെ നടുവിൽ" },
-  "end of the aisle": { ta: "வரிசையின் கடைசியில்", hi: "गलियारे के आखिर में", ml: "വരിയുടെ അറ്റത്ത്" },
+  "near the front": { ta: "முன்பக்கம்", hi: "आगे", ml: "മുൻഭാഗത്ത്", te: "ముందు భాగం", kn: "ಮುಂಭಾಗ" },
+  "first bay": { ta: "முதல் அலமாரி", hi: "पहली शेल्फ", ml: "ആദ്യ ഷെൽഫ്", te: "మొదటి షెల్ఫ్", kn: "ಮೊದಲ ಶೆಲ್ಫ್" },
+  "second bay": { ta: "இரண்டாவது அலமாரி", hi: "दूसरी शेल्फ", ml: "രണ്ടാം ഷെൽഫ്", te: "రెండవ షెల్ఫ్", kn: "ಎರಡನೇ ಶೆಲ್ಫ್" },
+  "third bay": { ta: "மூன்றாவது அலமாரி", hi: "तीसरी शेल्फ", ml: "മൂന്നാം ഷെൽഫ്", te: "మూడవ షెల్ఫ్", kn: "ಮೂರನೇ ಶೆಲ್ಫ್" },
+  "milk shelves": { ta: "பால் அலமாரி", hi: "दूध की शेल्फ", ml: "പാൽ ഷെൽഫ്", te: "పాల షెల్ఫ్", kn: "ಹಾಲಿನ ಶೆಲ್ಫ್" },
+  "halfway along": { ta: "பாதி தூரத்தில்", hi: "बीच में", ml: "നടുവിൽ", te: "మధ్యలో", kn: "ನಡುವೆ" },
+  "tomato bay": { ta: "தக்காளி அலமாரி", hi: "टमाटर की शेल्फ", ml: "തക്കാളി ഷെൽഫ്", te: "టమాటా షెల్ఫ్", kn: "ಟೊಮ್ಯಾಟೊ ಶೆಲ್ಫ್" },
+  "first tomato crate": { ta: "முதல் பெட்டி", hi: "पहली टोकरी", ml: "ആദ്യ ക്രേറ്റ്", te: "మొదటి పెట్టె", kn: "ಮೊದಲ ಪೆಟ್ಟಿಗೆ" },
+  "second tomato crate": { ta: "இரண்டாவது பெட்டி", hi: "दूसरी टोकरी", ml: "രണ്ടാം ക്രേറ്റ്", te: "రెండవ పెట్టె", kn: "ಎರಡನೇ ಪೆಟ್ಟಿಗೆ" },
+  "near the entrance": { ta: "நுழைவுக்கு அருகில்", hi: "प्रवेश के पास", ml: "പ്രവേശനത്തിനടുത്ത്", te: "ప్రవేశం దగ్గర", kn: "ಪ್ರವೇಶದ ಹತ್ತಿರ" },
+  "fruit bay near the back": { ta: "பின் பக்கம் பழ அலமாரி", hi: "पीछे फल की शेल्फ", ml: "പിന്നിൽ പഴം ഷെൽഫ്", te: "వెనుక పండ్ల షెల్ఫ్", kn: "ಹಿಂದೆ ಹಣ್ಣಿನ ಶೆಲ್ಫ್" },
+  "middle of the aisle": { ta: "வரிசையின் நடுவில்", hi: "गलियारे के बीच में", ml: "വരിയുടെ നടുവിൽ", te: "వరుస మధ్యలో", kn: "ಸಾಲಿನ ನಡುವೆ" },
+  "end of the aisle": { ta: "வரிசையின் கடைசியில்", hi: "गलियारे के आखिर में", ml: "വരിയുടെ അറ്റത്ത്", te: "వరుస చివర", kn: "ಸಾಲಿನ ಕೊನೆ" },
 };
 
 function local(map, key, lang) {
@@ -414,6 +422,12 @@ function placeLine(item, lang) {
   if (lang === "hi") {
     return { say: `${name}. ${section} सेक्शन, गलियारा ${item.aisle}, ${side}, ${position}.`, en };
   }
+  if (lang === "te") {
+    return { say: `${name}. ${section} విభాగం, వరుస ${item.aisle}, ${side}, ${position}.`, en };
+  }
+  if (lang === "kn") {
+    return { say: `${name}. ${section} ವಿಭಾಗ, ಸಾಲು ${item.aisle}, ${side}, ${position}.`, en };
+  }
   return { say: `${name}. ${section} വിഭാഗം, വരി ${item.aisle}, ${side}, ${position}.`, en };
 }
 
@@ -431,6 +445,12 @@ function variantQuestion(parent, lang) {
   if (lang === "ml") {
     return `${local(spokenName, parent.id, "ml")}. ${kids.length} ഇരം ഉണ്ട്: ${localNames}. ഏതാണ്?`;
   }
+  if (lang === "te") {
+    return `${local(spokenName, parent.id, "te")}. ${kids.length} రకాలు ఉన్నాయి: ${localNames}. ఏది?`;
+  }
+  if (lang === "kn") {
+    return `${local(spokenName, parent.id, "kn")}. ${kids.length} ಬಗೆ ಇದೆ: ${localNames}. ಯಾವುದು?`;
+  }
   return en;
 }
 
@@ -438,6 +458,8 @@ function againLine(lang) {
   if (lang === "hi") return "एक बार फिर बोलिए.";
   if (lang === "ta") return "இன்னொரு தடவை சொல்லுங்க.";
   if (lang === "ml") return "ഒരിക്കൽ കൂടി പറയൂ.";
+  if (lang === "te") return "మళ్ళీ చెప్పండి.";
+  if (lang === "kn") return "ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ.";
   return "Say the item again.";
 }
 
@@ -572,6 +594,22 @@ function unclearLine(lang) {
       added: null,
     };
   }
+  if (lang === "te") {
+    return {
+      say: "సామాను పేరు స్పష్టంగా వినిపించలేదు. ఉల్లిపాయ, పాలు, బియ్యం చెప్పండి — లేదా దుకాణంలో ఏముంది, ధర, బిల్లు అడగండి.",
+      en,
+      location: null,
+      added: null,
+    };
+  }
+  if (lang === "kn") {
+    return {
+      say: "ಸಾಮಾನಿನ ಹೆಸರು ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಈರುಳ್ಳಿ, ಹಾಲು, ಅಕ್ಕಿ ಹೇಳಿ — ಅಥವಾ ಅಂಗಡಿಯಲ್ಲಿ ಏನಿದೆ, ಬೆಲೆ, ಬಿಲ್ ಕೇಳಿ.",
+      en,
+      location: null,
+      added: null,
+    };
+  }
   return { say: en, en, location: null, added: null };
 }
 
@@ -596,6 +634,22 @@ function asideLine(lang) {
   if (lang === "ml") {
     return {
       say: "പ്രശ്നമില്ല. തയ്യാറായാൽ ഒരു സാധനം പറയൂ — സവാള, പാൽ, അരി.",
+      en,
+      location: null,
+      added: null,
+    };
+  }
+  if (lang === "te") {
+    return {
+      say: "పర్వాలేదు. సిద్ధమైతే ఒక సామాను చెప్పండి — ఉల్లిపాయ, పాలు, బియ్యం.",
+      en,
+      location: null,
+      added: null,
+    };
+  }
+  if (lang === "kn") {
+    return {
+      say: "ಪರವಾಗಿಲ್ಲ. ಸಿದ್ಧವಾದಾಗ ಒಂದು ಸಾಮಾನು ಹೇಳಿ — ಈರುಳ್ಳಿ, ಹಾಲು, ಅಕ್ಕಿ.",
       en,
       location: null,
       added: null,
@@ -627,11 +681,27 @@ function unknownItem(lang, name) {
       : "ആ സാധനം ഈ കടയിൽ ഇല്ല.";
     return { say, en, location: null, added: null };
   }
+  if (lang === "te") {
+    const say = name
+      ? `${name} ఈ దుకాణంలో లేదు.`
+      : "ఆ సామాను ఈ దుకాణంలో లేదు.";
+    return { say, en, location: null, added: null };
+  }
+  if (lang === "kn") {
+    const say = name
+      ? `${name} ಈ ಅಂಗಡಿಯಲ್ಲಿ ಇಲ್ಲ.`
+      : "ಆ ಸಾಮಾನು ಈ ಅಂಗಡಿಯಲ್ಲಿ ಇಲ್ಲ.";
+    return { say, en, location: null, added: null };
+  }
   return { say: en, en, location: null, added: null };
 }
 
 function shopItems() {
-  return catalog.filter((item) => !item.parentId && item.id !== "milk");
+  return catalog.filter((item) => {
+    if (item.parentId) return false;
+    if (sellable(item)) return true;
+    return sellableDescendants(item).length > 0;
+  });
 }
 
 function sectionOf(text) {
@@ -662,10 +732,17 @@ function isBrowse(text) {
     /\b(show|list|tell) (me )?(the )?(items|products|catalog|list|store)\b/,
     /\bavailable items\b/,
     /\bin (the )?store (what|items)\b/,
-    /\bkya kya (hai|he|mila|available)\b/,
+    /\bkya kya\b/,
+    /\b(kaun|kon)\s+kaun\b/,
+    /\b(kaunse|kaunsi|kaunsa|konsa|konsi)\b/,
     /\bkya available\b/,
-    /\bkya (sab )?(available|hai)\b/,
-    /\bdukaan mein (kya|kya kya)\b/,
+    /\bkya (sab )?(available|hai|hain|hein)\b/,
+    /\b(dukaan|dukan|dookan|dokaan)\b.*\b(kya|kaun|kon|items?|saman|cheezein|cheez|vastu|maal)\b/,
+    /\b(kya|kaun|kon)\b.*\b(dukaan|dukan|dookan|dokaan)\b/,
+    /\b(store|shop)\s*(mein|me|mai|main)\b.*\b(kya|kaun|kon|items?|saman|cheezein|cheez|vastu)\b/,
+    /\b(items?|saman|cheezein|cheezien|cheez|vastu|products?)\b.*\b(hain|hai|hein|present|available|maujood|mojood|uplabdh|milta|milte|milega)\b/,
+    /\bwhat are the items\b/,
+    /\bitems present\b/,
     /\baukath\b/,
     // "Enna Enna items irukku shop la" and close romanized Tamil browses.
     /\benna(\s+enna)?\b.*\b(iruku|irukku|irukka|irukarthu|available|items?|products?)\b/,
@@ -682,8 +759,12 @@ function isBrowse(text) {
     /\bentha ellam undo\b/,
     /\bkadayil enthu\b/,
     /என்னென்ன|என்ன இருக்கு|கடையில் என்ன/,
-    /क्या क्या|दुकान में क्या|क्या उपलब्ध/,
+    /क्या क्या|कौन कौन|दुकान में|सामान|चीज़|चीज|उपलब्ध|मौजूद/,
     /എന്തൊക്കെ|എന്തുണ്ട്|കടയിൽ എന്ത്/,
+    /\b(em emi|emi undi|em undi|shop lo em|dukaan lo em)\b/,
+    /\b(enu enu|enu ide|angadiyalli enu|angadiyalli)\b/,
+    /ఏముంది|దుకాణంలో ఏమి/,
+    /ಏನಿದೆ|ಅಂಗಡಿಯಲ್ಲಿ/,
   ]);
 }
 
@@ -726,11 +807,16 @@ function isGuideAsk(text) {
     /மொழி/,
     /മലയാള/,
     /ഭാഷ/,
+    /\b(telugu|kannada)\b/,
+    /తెలుగు/,
+    /ಕನ್ನಡ/,
   ]);
 }
 
 function preferredLangFrom(text) {
   const value = clean(text);
+  if (/[\u0C00-\u0C7F]/.test(value) || /\btelugu\b/.test(value) || /తెలుగు/.test(text || "")) return "te";
+  if (/[\u0C80-\u0CFF]/.test(value) || /\bkannada\b/.test(value) || /ಕನ್ನಡ/.test(text || "")) return "kn";
   if (/[\u0D00-\u0D7F]/.test(value) || /\bmalayalam\b/.test(value) || /മലയാള/.test(text || "")) return "ml";
   if (/[\u0B80-\u0BFF]/.test(value) || /\b(tamil|thamizh)\b/.test(value) || /தமிழ/.test(text || "")) return "ta";
   if (/[\u0900-\u097F]/.test(value) || /\bhindi\b/.test(value) || /हिंदी|हिन्दी/.test(text || "")) return "hi";
@@ -839,6 +925,8 @@ function isFindAsk(text) {
     /\bkahan\b/,
     /\bkaha\b/,
     /\bevide\b/,
+    /\bekkada\b/,
+    /\belli\b/,
     /\bfind\b/,
     /\blooking for\b/,
     /\bi need\b/,
@@ -876,9 +964,13 @@ function catalogSummary(lang, section) {
     if (section) {
       if (lang === "ta") say = `${local(spokenSection, section, "ta")} பகுதியில் ${items.map((item) => local(spokenName, item.id, "ta")).join(", ")} இருக்கு.`;
       else if (lang === "hi") say = `${local(spokenSection, section, "hi")} में ${items.map((item) => local(spokenName, item.id, "hi")).join(", ")} हैं.`;
+      else if (lang === "te") say = `${local(spokenSection, section, "te")} విభాగంలో ${items.map((item) => local(spokenName, item.id, "te")).join(", ")} ఉన్నాయి.`;
+      else if (lang === "kn") say = `${local(spokenSection, section, "kn")} ವಿಭಾಗದಲ್ಲಿ ${items.map((item) => local(spokenName, item.id, "kn")).join(", ")} ಇದೆ.`;
       else say = `${local(spokenSection, section, "ml")} വിഭാഗത്തിൽ ${items.map((item) => local(spokenName, item.id, "ml")).join(", ")} ഉണ്ട്.`;
     } else if (lang === "ta") say = `இந்த கடையில் ${parts.join(". ")}.`;
     else if (lang === "hi") say = `इस दुकान में ${parts.join(". ")}.`;
+    else if (lang === "te") say = `ఈ దుకాణంలో ${parts.join(". ")}.`;
+    else if (lang === "kn") say = `ಈ ಅಂಗಡಿಯಲ್ಲಿ ${parts.join(". ")}.`;
     else say = `ഈ കടയിൽ ${parts.join(". ")}.`;
     return { say, en, location: null, added: null, shelf };
   }
@@ -886,7 +978,7 @@ function catalogSummary(lang, section) {
 }
 
 function helpLine(lang) {
-  const en = "I can find a grocery item's aisle, check stock and price, list what is in the store, build your bill, and show a UPI code. Speak an item name - for example onion, vengayam, pyaaz, or savala - in English, Tamil, Hindi, or Malayalam. I am not a language product; say the grocery you need.";
+  const en = "I can find a grocery item's aisle, check stock and price, list what is in the store, build your bill, and show a UPI code. Speak an item name - for example onion, vengayam, pyaaz, ullipaya, or eerulli - in English, Tamil, Hindi, Malayalam, Telugu, or Kannada. I am not a language product; say the grocery you need.";
   if (lang === "ta") {
     return {
       say: "நான் பொருளின் இடம், ஸ்டாக், விலை சொல்லுவேன். கடையில் என்ன இருக்கு, பில், UPI எல்லாம் உதவும். வெங்காயம், பால், அரிசி மாதிரி ஒரு பொருள் சொல்லுங்க. English, தமிழ், Hindi-ல பேசலாம். Hindiன்னு மட்டும் சொன்னா பொருள் இல்லை — என்ன வேணுமோ அதை சொல்லுங்க.",
@@ -911,6 +1003,22 @@ function helpLine(lang) {
       added: null,
     };
   }
+  if (lang === "te") {
+    return {
+      say: "నేను సామాను వరుస, స్టాక్, ధర చెబుతాను. దుకాణంలో ఏముంది, బిల్లు, UPI కోడ్ కూడా. ఉల్లిపాయ, పాలు, బియ్యం లాంటి సామాను చెప్పండి — ఇంగ్లీష్, తెలుగు, కన్నడలో.",
+      en,
+      location: null,
+      added: null,
+    };
+  }
+  if (lang === "kn") {
+    return {
+      say: "ನಾನು ಸಾಮಾನಿನ ಸಾಲು, ಸ್ಟಾಕ್, ಬೆಲೆ ಹೇಳುತ್ತೇನೆ. ಅಂಗಡಿಯಲ್ಲಿ ಏನಿದೆ, ಬಿಲ್, UPI ಕೋಡ್ ಕೂಡ. ಈರುಳ್ಳಿ, ಹಾಲು, ಅಕ್ಕಿ ಹೇಳಿ — ಇಂಗ್ಲಿಷ್, ತೆಲುಗು ಅಥವಾ ಕನ್ನಡದಲ್ಲಿ.",
+      en,
+      location: null,
+      added: null,
+    };
+  }
   return { say: en, en, location: null, added: null };
 }
 
@@ -924,6 +1032,12 @@ function greetLine(lang) {
   }
   if (lang === "ml") {
     return { say: "നമസ്കാരം. ഒരു സാധനം പറയൂ, അല്ലെങ്കിൽ കടയിൽ എന്തുണ്ടെന്ന് ചോദിക്കൂ.", en, location: null, added: null };
+  }
+  if (lang === "te") {
+    return { say: "నమస్కారం. ఒక సామాను చెప్పండి, లేదా దుకాణంలో ఏముందో అడగండి.", en, location: null, added: null };
+  }
+  if (lang === "kn") {
+    return { say: "ನಮಸ್ಕಾರ. ಒಂದು ಸಾಮಾನು ಹೇಳಿ, ಅಥವಾ ಅಂಗಡಿಯಲ್ಲಿ ಏನಿದೆ ಎಂದು ಕೇಳಿ.", en, location: null, added: null };
   }
   return { say: en, en, location: null, added: null };
 }
@@ -949,6 +1063,18 @@ function payLine(lang, session) {
     const say = total
       ? `ആകെ ${total} രൂപ. ബില്ലിലെ UPI കോഡ് സ്കാൻ ചെയ്ത് പണമടയ്ക്കൂ.`
       : "ആദ്യം ബില്ലിൽ സാധനം ചേർക്കൂ. ശേഷം UPI കോഡ് സ്കാൻ ചെയ്യൂ.";
+    return { say, en, location: null, added: null };
+  }
+  if (lang === "te") {
+    const say = total
+      ? `మొత్తం ${total} రూపాయలు. బిల్లులోని UPI కోడ్ స్కాన్ చేసి చెల్లించండి.`
+      : "ముందు బిల్లులో సామాను చేర్చండి. తర్వాత UPI కోడ్ స్కాన్ చేయండి.";
+    return { say, en, location: null, added: null };
+  }
+  if (lang === "kn") {
+    const say = total
+      ? `ಒಟ್ಟು ${total} ರೂಪಾಯಿ. ಬಿಲ್ಲಿನ UPI ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಪಾವತಿಸಿ.`
+      : "ಮೊದಲು ಬಿಲ್ಲಿಗೆ ಸಾಮಾನು ಸೇರಿಸಿ. ನಂತರ UPI ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.";
     return { say, en, location: null, added: null };
   }
   return { say: en, en, location: null, added: null };
@@ -982,6 +1108,22 @@ function priceLine(item, lang) {
         added: null,
       };
     }
+    if (lang === "te") {
+      return {
+        say: `${local(spokenName, item.id, "te")}. ${kids.map((kid) => `${local(spokenName, kid.id, "te")} ${kid.price} రూపాయలు`).join(", ")}. ఏది?`,
+        en,
+        location: null,
+        added: null,
+      };
+    }
+    if (lang === "kn") {
+      return {
+        say: `${local(spokenName, item.id, "kn")}. ${kids.map((kid) => `${local(spokenName, kid.id, "kn")} ${kid.price} ರೂಪಾಯಿ`).join(", ")}. ಯಾವುದು?`,
+        en,
+        location: null,
+        added: null,
+      };
+    }
     return { say: en, en, location: null, added: null };
   }
   const unit = item.byWeight ? "kg" : item.unit;
@@ -994,6 +1136,12 @@ function priceLine(item, lang) {
   }
   if (lang === "ml") {
     return { say: `${local(spokenName, item.id, "ml")} ${item.price} രൂപ / ${unit}.`, en, location: item, added: null };
+  }
+  if (lang === "te") {
+    return { say: `${local(spokenName, item.id, "te")} ${item.price} రూపాయలు / ${unit}.`, en, location: item, added: null };
+  }
+  if (lang === "kn") {
+    return { say: `${local(spokenName, item.id, "kn")} ${item.price} ರೂಪಾಯಿ / ${unit}.`, en, location: item, added: null };
   }
   return { say: en, en, location: item, added: null };
 }
@@ -1019,6 +1167,12 @@ function stockLine(item, lang) {
   if (lang === "ml") {
     return { say: `ഉണ്ട്. ${place.say} ${item.stock} സ്റ്റോക്ക്.`, en, location: item, added: null };
   }
+  if (lang === "te") {
+    return { say: `ఉంది. ${place.say} ${item.stock} స్టాక్.`, en, location: item, added: null };
+  }
+  if (lang === "kn") {
+    return { say: `ಇದೆ. ${place.say} ${item.stock} ಸ್ಟಾಕ್.`, en, location: item, added: null };
+  }
   return { say: en, en, location: item, added: null };
 }
 
@@ -1027,6 +1181,8 @@ function cancelLine(lang) {
   if (lang === "ta") return { say: "சரி. நிறுத்திட்டேன். அடுத்த பொருள் சொல்லுங்க.", en, location: null, added: null };
   if (lang === "hi") return { say: "ठीक है. रद्द कर दिया. अगली चीज़ बोलो.", en, location: null, added: null };
   if (lang === "ml") return { say: "ശരി. റദ്ദാക്കി. അടുത്ത സാധനം പറയൂ.", en, location: null, added: null };
+  if (lang === "te") return { say: "సరే. ఆపేశాను. తర్వాత సామాను చెప్పండి.", en, location: null, added: null };
+  if (lang === "kn") return { say: "ಸರಿ. ನಿಲ್ಲಿಸಿದೆ. ಮುಂದಿನ ಸಾಮಾನು ಹೇಳಿ.", en, location: null, added: null };
   return { say: en, en, location: null, added: null };
 }
 
@@ -1081,6 +1237,8 @@ function addedLine(lang) {
   if (lang === "hi") return "बिल में जोड़ दिया.";
   if (lang === "ta") return "பில்லில் சேர்த்தாச்சு.";
   if (lang === "ml") return "ബില്ലിൽ ചേർത്തു.";
+  if (lang === "te") return "బిల్లులో చేర్చాను.";
+  if (lang === "kn") return "ಬಿಲ್ಲಿಗೆ ಸೇರಿಸಿದೆ.";
   return "Added to the bill.";
 }
 
@@ -1088,6 +1246,8 @@ function quantityAsk(lang) {
   if (lang === "hi") return "कितना चाहिए?";
   if (lang === "ta") return "எவ்வளவு வேணும்?";
   if (lang === "ml") return "എത്ര വേണം?";
+  if (lang === "te") return "ఎంత కావాలి?";
+  if (lang === "kn") return "ಎಷ್ಟು ಬೇಕು?";
   return "How much do you need?";
 }
 
@@ -1097,6 +1257,8 @@ function confirmAsk(item, amount, lang) {
   if (lang === "ta") return `${name}, ${amount} ${unit}. பில்லில் சேர்க்கவா?`;
   if (lang === "hi") return `${name}, ${amount} ${unit}. बिल में जोड़ूँ?`;
   if (lang === "ml") return `${name}, ${amount} ${unit}. ബില്ലിൽ ചേർക്കട്ടെ?`;
+  if (lang === "te") return `${name}, ${amount} ${unit}. బిల్లులో చేర్చాలా?`;
+  if (lang === "kn") return `${name}, ${amount} ${unit}. ಬಿಲ್ಲಿಗೆ ಸೇರಿಸಲೇ?`;
   return `${item.name}, ${amount} ${unit}. Add it to the bill?`;
 }
 
@@ -1104,6 +1266,8 @@ function declinedLine(lang) {
   if (lang === "hi") return "बिल में नहीं जोड़ा.";
   if (lang === "ta") return "பில்லில் சேர்க்கல.";
   if (lang === "ml") return "ബില്ലിൽ ചേർത്തില്ല.";
+  if (lang === "te") return "బిల్లులో చేర్చలేదు.";
+  if (lang === "kn") return "ಬಿಲ್ಲಿಗೆ ಸೇರಿಸಲಿಲ್ಲ.";
   return "Left off the bill.";
 }
 
@@ -1112,6 +1276,8 @@ function billSpeech(lines, lang) {
     if (lang === "hi") return "बिल खाली है.";
     if (lang === "ta") return "பில் காலி.";
     if (lang === "ml") return "ബിൽ കാലിയാണ്.";
+    if (lang === "te") return "బిల్లు ఖాళీగా ఉంది.";
+    if (lang === "kn") return "ಬಿಲ್ ಖಾಲಿ ಇದೆ.";
     return "The bill is empty.";
   }
   const total = lines.reduce((sum, line) => sum + line.total, 0);
@@ -1126,6 +1292,14 @@ function billSpeech(lines, lang) {
   if (lang === "ml") {
     const parts = lines.map((line) => `${local(spokenName, line.id, "ml")}, ${line.amount} ${line.unit}, ${line.total} രൂപ`);
     return `ബിൽ. ${parts.join(". ")}. ആകെ ${total} രൂപ.`;
+  }
+  if (lang === "te") {
+    const parts = lines.map((line) => `${local(spokenName, line.id, "te")}, ${line.amount} ${line.unit}, ${line.total} రూపాయలు`);
+    return `బిల్లు. ${parts.join(". ")}. మొత్తం ${total} రూపాయలు.`;
+  }
+  if (lang === "kn") {
+    const parts = lines.map((line) => `${local(spokenName, line.id, "kn")}, ${line.amount} ${line.unit}, ${line.total} ರೂಪಾಯಿ`);
+    return `ಬಿಲ್. ${parts.join(". ")}. ಒಟ್ಟು ${total} ರೂಪಾಯಿ.`;
   }
   const parts = lines.map((line) => `${line.name}, ${line.amount} ${line.unit}, ${line.total} rupees`);
   return `Bill. ${parts.join(". ")}. Total ${total} rupees.`;
@@ -1173,8 +1347,19 @@ function holdForQuantity(item) {
   return { item, stage: "qty", amount: null };
 }
 
+function sellableDescendants(item) {
+  const kids = childrenOf(item.id);
+  const direct = kids.filter(sellable);
+  if (direct.length) return direct;
+  return kids.flatMap((kid) => childrenOf(kid.id).filter(sellable));
+}
+
+function brandsOf(item) {
+  return childrenOf(item.id).filter((kid) => !sellable(kid) && childrenOf(kid.id).some(sellable));
+}
+
 function inStock(item) {
-  const options = childrenOf(item.id).filter(sellable);
+  const options = sellableDescendants(item);
   if (!sellable(item) && options.length) return options.some((kid) => kid.stock > 0);
   return item.stock > 0;
 }
@@ -1187,7 +1372,11 @@ function outOfStock(item, lang) {
       ? `${name} अभी दुकान में नहीं है. स्टॉक खत्म हो गया है.`
       : lang === "ml"
         ? `${name} ഇപ്പോൾ കടയിൽ ഇല്ല. സ്റ്റോക്ക് തീർന്നു.`
-        : `${item.name} is out of stock.`;
+        : lang === "te"
+          ? `${name} ఇప్పుడు దుకాణంలో లేదు. స్టాక్ అయిపోయింది.`
+          : lang === "kn"
+            ? `${name} ಈಗ ಅಂಗಡಿಯಲ್ಲಿ ಇಲ್ಲ. ಸ್ಟಾಕ್ ಮುಗಿದಿದೆ.`
+            : `${item.name} is out of stock.`;
   return {
     say,
     en: `${item.name} is out of stock.`,
@@ -1230,11 +1419,10 @@ export function resolveUtterance(raw, session) {
   const intent = detectIntent(raw, text || raw, hits, session);
 
   if (session.pending?.stage === "qty" || session.pending?.stage === "bill") {
-    if (intent.intent === "pending_answer" || shortAnswer || spokenAmount(text) != null || (!looking && (isYes(text) || isNo(text)))) {
-      return answerPending(session, text, lang);
-    }
     if (["browse", "help", "greet", "aside", "bill", "pay", "cancel", "clear_bill", "remove", "find", "unknown_item"].includes(intent.intent)) {
       session.pending = null;
+    } else if (intent.intent === "pending_answer" || shortAnswer || spokenAmount(text) != null || (!looking && (isYes(text) || isNo(text)))) {
+      return answerPending(session, text, lang);
     } else {
       // Mishears like "translate" while waiting for qty/yes — keep the pending ask.
       return answerPending(session, text, lang);
@@ -1262,6 +1450,12 @@ export function resolveUtterance(raw, session) {
     if (lang === "ml") {
       return { say: "ബിൽ ക്ലിയർ ചെയ്തു. അടുത്ത സാധനം പറയൂ.", en, location: null, added: null };
     }
+    if (lang === "te") {
+      return { say: "బిల్లు ఖాళీ చేశాను. తర్వాత సామాను చెప్పండి.", en, location: null, added: null };
+    }
+    if (lang === "kn") {
+      return { say: "ಬಿಲ್ ಖಾಲಿ ಮಾಡಿದೆ. ಮುಂದಿನ ಸಾಮಾನು ಹೇಳಿ.", en, location: null, added: null };
+    }
     return { say: en, en, location: null, added: null };
   }
   if (intent.intent === "remove") {
@@ -1271,6 +1465,8 @@ export function resolveUtterance(raw, session) {
       if (lang === "ta") return { say: "எந்த பில் பொருளை நீக்கணும்னு சொல்லுங்க — உதாரணம் remove onion.", en, location: null, added: null };
       if (lang === "hi") return { say: "बिल से कौन सी चीज़ हटानी है बोलो — जैसे remove onion.", en, location: null, added: null };
       if (lang === "ml") return { say: "ബില്ലിൽ നിന്ന് ഏത് സാധനം നീക്കണം പറയൂ — ഉദാ remove onion.", en, location: null, added: null };
+      if (lang === "te") return { say: "బిల్లు నుంచి ఏ సామాను తీయాలో చెప్పండి — ఉదాహరణ remove onion.", en, location: null, added: null };
+      if (lang === "kn") return { say: "ಬಿಲ್ಲಿನಿಂದ ಯಾವ ಸಾಮಾನು ತೆಗೆಯಬೇಕು ಹೇಳಿ — ಉದಾ remove onion.", en, location: null, added: null };
       return { say: en, en, location: null, added: null };
     }
     const ids = new Set(targets.map((item) => item.id));
@@ -1281,6 +1477,8 @@ export function resolveUtterance(raw, session) {
       if (lang === "ta") return { say: "அது பில்லில் இல்லை.", en, location: null, added: null };
       if (lang === "hi") return { say: "वह चीज़ बिल में नहीं है.", en, location: null, added: null };
       if (lang === "ml") return { say: "ആ സാധനം ബില്ലിൽ ഇല്ല.", en, location: null, added: null };
+      if (lang === "te") return { say: "అది బిల్లులో లేదు.", en, location: null, added: null };
+      if (lang === "kn") return { say: "ಅದು ಬಿಲ್ಲಿನಲ್ಲಿ ಇಲ್ಲ.", en, location: null, added: null };
       return { say: en, en, location: null, added: null };
     }
     return {
@@ -1295,7 +1493,7 @@ export function resolveUtterance(raw, session) {
   if (intent.intent === "unclear" || intent.intent === "clarify") return unclearLine(lang);
   if (intent.intent === "help") {
     const guideLang = intent.entities?.lang || lang;
-    if (guideLang === "ta" || guideLang === "hi" || guideLang === "ml" || guideLang === "en") {
+    if (guideLang === "ta" || guideLang === "hi" || guideLang === "ml" || guideLang === "te" || guideLang === "kn" || guideLang === "en") {
       session.language = guideLang;
     }
     return helpLine(session.language);
@@ -1317,6 +1515,15 @@ export function resolveUtterance(raw, session) {
   if (session.openParentId) {
     const parent = catalog.find((item) => item.id === session.openParentId);
     const chosen = hits.find((item) => item.parentId === parent.id) || hits.find((item) => item.id === parent.id && sellable(item));
+    if (chosen && !sellable(chosen) && childrenOf(chosen.id).some(sellable)) {
+      session.openParentId = chosen.id;
+      return {
+        say: variantQuestion(chosen, lang),
+        en: variantQuestion(chosen, "en"),
+        location: null,
+        added: null,
+      };
+    }
     if (chosen && sellable(chosen)) {
       session.openParentId = null;
       if (!inStock(chosen)) return outOfStock(chosen, lang);
@@ -1397,6 +1604,22 @@ function drain(session, lang, last = null) {
   while (session.queue.length) {
     const item = session.queue[0];
     const options = childrenOf(item.id);
+    const brands = brandsOf(item);
+    if (!sellable(item) && brands.length === 1 && options.length === brands.length) {
+      session.queue.shift();
+      if (!inStock(brands[0])) return outOfStock(brands[0], lang);
+      session.openParentId = brands[0].id;
+      const question = variantQuestion(brands[0], lang);
+      const english = variantQuestion(brands[0], "en");
+      const heard = last ? `${addedLine(lang)} ${question}` : question;
+      const heardEn = last ? `${addedLine("en")} ${english}` : english;
+      return {
+        say: heard,
+        en: heardEn,
+        location: last?.item || null,
+        added: last?.added || null,
+      };
+    }
     if (!sellable(item) && options.length) {
       session.queue.shift();
       if (!inStock(item)) return outOfStock(item, lang);
@@ -1458,4 +1681,34 @@ export const UPI_VPA = "voiceshopper@upi";
 export function upiLink(amount) {
   if (!amount) return "";
   return `upi://pay?pa=${UPI_VPA}&pn=${encodeURIComponent("Voice shopper")}&am=${amount}&cu=INR`;
+}
+
+function stalled(stage, result) {
+  if (stage === "qty") return /How much do you need\?$/.test(result.en);
+  if (stage === "bill") return /Add it to the bill\?$/.test(result.en);
+  if (stage === "variant") return /Which one\?/.test(result.en);
+  return /Say the item again/.test(result.en);
+}
+
+export function scoreResult(result, stage) {
+  let score = 0;
+  if (result.added) score += 60;
+  if (result.location && result.location.stock !== 0) score += 35;
+  if (result.location && result.location.stock === 0) score += 25;
+  if (/In this store we have|In .+ we have/i.test(result.en)) score += 30;
+  if (/rupees per|rupees\./i.test(result.en) && /How much|Add it/i.test(result.en) === false) score += 20;
+  if (/Yes\.|is out of stock/i.test(result.en)) score += 20;
+  if (/don't have|not in this store/i.test(result.en)) score += 8;
+  if (/Add it to the bill/i.test(result.en)) score += 18;
+  if (/How much do you need/i.test(result.en) && result.location) score += 22;
+  if (stalled(stage, result)) score -= 25;
+  if (/Say the item again/i.test(result.en)) score -= 40;
+  return score;
+}
+
+export function needsAssist(score, result, text) {
+  if (score < 20) return true;
+  if (/Say the item again|didn't catch|don't have|not in this store/i.test(result.en || "")) return true;
+  if (String(text || "").trim().split(/\s+/).length >= 5 && score < 40) return true;
+  return false;
 }

@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
+    "stack": "node scripts/stack.mjs",
     "ship": "bash scripts/ship.sh"
   }
 }

@@ -1,5 +1,81 @@
 services:
-  web:
+  catalog-a:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+    volumes:
+      - catalog-data:/data
+    command: ["node", "services/catalog/server.js"]
+    environment:
+      PORT: "4101"
+      INSTANCE: catalog-a
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      CATALOG_FILE: /data/catalog.json
+
+  catalog-b:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+    volumes:
+      - catalog-data:/data
+    command: ["node", "services/catalog/server.js"]
+    environment:
+      PORT: "4101"
+      INSTANCE: catalog-b
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      CATALOG_FILE: /data/catalog.json
+
+  auth-a:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+    volumes:
+      - owners-data:/data
+    command: ["node", "services/auth/server.js"]
+    environment:
+      PORT: "4201"
+      INSTANCE: auth-a
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      ADMIN_USER: ${ADMIN_USER:-owner}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-owner}
+      OWNERS_FILE: /data/owners.json
+
+  auth-b:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+    volumes:
+      - owners-data:/data
+    command: ["node", "services/auth/server.js"]
+    environment:
+      PORT: "4201"
+      INSTANCE: auth-b
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      ADMIN_USER: ${ADMIN_USER:-owner}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-owner}
+      OWNERS_FILE: /data/owners.json
+
+  shopper:
     build: .
+    environment:
+      PORT: "4301"
+    expose:
+      - "4301"
+
+  gateway:
+    image: nginx:1.27-alpine
     ports:
       - "3000:3000"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./public:/usr/share/nginx/html:ro
+    depends_on:
+      - catalog-a
+      - catalog-b
+      - auth-a
+      - auth-b
+      - shopper
+
+volumes:
+  catalog-data:
+  owners-data:

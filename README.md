@@ -8,7 +8,7 @@ Voice Shopper is a voice-first shopping assistant designed for large supermarket
 
 The application connects to a backend product catalog, which acts as the single source of truth for product information, stock availability, pricing, and exact in-store locations, including sections and aisles.
 
-Customers can communicate in **English, Tamil, Hindi, or Malayalam**, including mixed-language conversations. English speech gets an English-only reply. Tamil, Hindi, or Malayalam speech gets that regional language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
+Customers can communicate in **English, Tamil, Hindi, Malayalam, Telugu, or Kannada**, including mixed-language conversations. English speech gets an English-only reply. A regional sentence gets that language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
 
 Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A store map highlights the spoken aisle, and a UPI QR code appears for the bill total.
 
@@ -34,7 +34,7 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 ## Core functionality
 
 - **Automatic Voice Recognition** : Speech recognition starts automatically when the application opens and resumes listening after every assistant response. No manual microphone or talk button is required.
-- **Multilingual Communication** : Supports English, Tamil, Hindi, and Malayalam, including mixed-language conversations. Regional replies stay bilingual after a regional language is used.
+- **Multilingual Communication** : Supports English, Tamil, Hindi, Malayalam, Telugu, and Kannada, including mixed-language conversations. Regional replies stay bilingual after a regional language is used.
 - **Product Location Tracking** : When a requested product is in stock, the assistant provides its exact location using catalog information, including the store section, aisle, side, and position. The store map highlights that aisle.
 - **Store Browse** : Customers can ask what else is in the store and get a short catalog summary.
 - **Real-Time Stock Availability** : If a product is out of stock, the assistant informs the customer accordingly. It does not provide a location, request a quantity, or add the unavailable product to the bill.
@@ -78,9 +78,11 @@ USE_GROK=1
 
 Set `USE_GEMINI=0` or `USE_GROK=0` to disable one provider. `GOOGLE_API_KEY` is accepted as an alias for `GEMINI_API_KEY`.
 
+The design is written up in [DESIGN.md](DESIGN.md): catalog as the only facts, a local state machine for the trip, and paid models only as a rewrite when the local hear is weak.
+
 ### Assist budget
 
-`/api/understand` is the only route that spends the Gemini and Grok keys. A flood cannot keep calling them. After the budget, that route stops and the shopper still gets the local catalog answer, so aisle, bill, and speech keep working.
+`/api/understand` is the only route that spends the Gemini and Grok keys. A flood cannot keep calling them. After the budget, that route stops and the shopper still gets the local catalog answer, so aisle, bill, and speech keep working. `/api/status` reports how many Gemini and Grok calls have been used today. The bill stays in this browser tab across a refresh.
 
 | Limit | Default | What happens after it |
 | --- | --- | --- |
@@ -88,12 +90,14 @@ Set `USE_GEMINI=0` or `USE_GROK=0` to disable one provider. `GOOGLE_API_KEY` is 
 | One shopper, per day | 24 assist calls | Later calls stay on the local catalog |
 | Gemini, whole app, per day | 16 calls | Gemini is skipped; Grok is still tried |
 | Grok, whole app, per day | 40 calls | Grok is skipped; local catalog answers |
+| Neural speech, one shopper, 10 minutes | 40 clips | Later lines use the browser voice |
 
 ```bash
 GEMINI_DAILY_CAP=16
 GROK_DAILY_CAP=40
 ASSIST_IP_BURST=8
 ASSIST_IP_DAILY=24
+SPEAK_IP_BURST=40
 ```
 
 Gemini's free tier is 20 requests per day on Gemini 3.8 Flash. The default cap stays under that. Counts reset at UTC midnight and whenever the server restarts.
@@ -111,7 +115,7 @@ Gemini's free tier is 20 requests per day on Gemini 3.8 Flash. The default cap s
 
 ### Purpose
 
-The catalog in `public/catalog.js` is the only source of truth for this demo store. The assistant never invents an aisle, a price, or a stock count. Every spoken place, out-of-stock reply, bill line, map highlight, and browse summary is read from these rows.
+The catalog is the only source of truth for this demo store. The assistant never invents an aisle, a price, or a stock count. Every spoken place, out-of-stock reply, bill line, map highlight, and browse summary is read from these rows. `public/catalog.js` is the seed. With `npm run stack`, the catalog service owns the live rows in `data/catalog.json`, and the shop floor refreshes them from `GET /api/catalog/items`. If that service is down, the page keeps the seed.
 
 It also carries Tamil, Hindi, and English aliases so the same product can be asked for as **vengayam**, **pyaaz**, or **onion**. Parents such as milk and tomato ask for a variant before a sellable row is chosen. Papaya is kept at stock `0` so judges can demo the finished-stock path.
 
@@ -201,11 +205,23 @@ On the live host, speech recognition and the full local assistant run in Chrome.
 
 ## Run it locally
 
+The shop floor alone:
+
 ```bash
 node server.js
 ```
 
-Open http://127.0.0.1:3000/ in Chrome.
+Open http://127.0.0.1:3000/ in Chrome. This process has no owner login. Catalog edits stay on the seed file.
+
+The store stack (two catalog replicas, two owner-login replicas, the voice process, and a health-checked gateway):
+
+```bash
+npm run stack
+```
+
+Shop floor: http://127.0.0.1:3000/  
+Owner desk: http://127.0.0.1:3000/admin/  
+Local login, unless you set `ADMIN_USER` and `ADMIN_PASSWORD`: `owner` / `owner`
 
 Or with Docker, which publishes port 3000:
 

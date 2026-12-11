@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { createSession, resolveUtterance, upiLink, normalizeUtterance, detectIntent } from "./public/resolve.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createSession, resolveUtterance, upiLink, normalizeUtterance, detectIntent, needsAssist } from "./public/resolve.js";
+import { catalog } from "./public/catalog.js";
+import { createBudget } from "./budget.js";
 
 const shopper = createSession();
 const onion = resolveUtterance("vengayam", shopper);
@@ -166,6 +171,42 @@ assert.equal(availableHi.language, "hi");
 assert.ok(availableHiReply.shelf?.length >= 4);
 assert.match(availableHiReply.say, /[\u0900-\u097F]/);
 
+for (const phrase of [
+  "dukaan mein kya kya items hain",
+  "store mein kaun kaun se items hain",
+  "kya kya saman hai dukaan mein",
+  "is dukaan mein kaunsi cheezein hain",
+  "shop mein kya kya maujood hai",
+  "what are the items present in the store",
+]) {
+  const shop = createSession();
+  resolveUtterance("vengayam", shop);
+  const listed = resolveUtterance(phrase, shop);
+  assert.ok(listed.shelf?.length >= 4, phrase);
+  if (phrase.startsWith("what are")) {
+    assert.equal(shop.language, "en", phrase);
+  } else {
+    assert.equal(shop.language, "hi", phrase);
+    assert.match(listed.say, /[\u0900-\u097F]/, phrase);
+  }
+}
+const telugu = createSession();
+const teluguReply = resolveUtterance("ullipaya ekkada undi", telugu);
+assert.equal(telugu.language, "te");
+assert.equal(teluguReply.location?.id, "onion");
+assert.match(teluguReply.say, /[\u0C00-\u0C7F]/);
+
+const kannada = createSession();
+const kannadaReply = resolveUtterance("eerulli elli ide", kannada);
+assert.equal(kannada.language, "kn");
+assert.equal(kannadaReply.location?.id, "onion");
+assert.match(kannadaReply.say, /[\u0C80-\u0CFF]/);
+
+const stillFind = createSession();
+const onionPlace = resolveUtterance("pyaaz kahan hai", stillFind);
+assert.equal(stillFind.language, "hi");
+assert.equal(onionPlace.location?.id, "onion");
+
 const availableTaRoman = createSession();
 const availableTaReply = resolveUtterance("Enna Enna items irukku shop la", availableTaRoman);
 assert.equal(availableTaRoman.language, "ta");
@@ -183,6 +224,17 @@ const enAsk = resolveUtterance("where is the banana", switchToEn);
 assert.equal(switchToEn.language, "en");
 assert.equal(enAsk.say, enAsk.en);
 assert.doesNotMatch(enAsk.say, /[\u0B80-\u0BFF]/);
+
+// After Tamil, a Hindi ask switches the reply to Hindi. A short yes stays Tamil.
+const switchToHi = createSession();
+resolveUtterance("vengayam", switchToHi);
+assert.equal(switchToHi.language, "ta");
+resolveUtterance("yes", switchToHi);
+assert.equal(switchToHi.language, "ta");
+const hiAsk = resolveUtterance("pyaaz kahan hai", switchToHi);
+assert.equal(switchToHi.language, "hi");
+assert.match(hiAsk.say, /[\u0900-\u097F]/);
+assert.doesNotMatch(hiAsk.say, /[\u0B80-\u0BFF]/);
 
 const help = resolveUtterance("help", createSession());
 assert.match(help.en, /item|what is in the store/i);
@@ -345,4 +397,59 @@ assert.equal(pool.openParentId, "aavin");
 assert.equal(pool.language, "ta");
 assert.match(resolveUtterance("Paal packet vaanganum", createSession()).en, /Aavin milk|variants/i);
 
+const repeatYes = createSession();
+resolveUtterance("onion", repeatYes);
+resolveUtterance("1 kg", repeatYes);
+resolveUtterance("yes", repeatYes);
+assert.equal(repeatYes.bill.length, 1);
+resolveUtterance("yes", repeatYes);
+assert.equal(repeatYes.bill.length, 1);
+
+const limits = { geminiDaily: 1, grokDaily: 1, assistBurst: 2, assistDaily: 2, speechBurst: 1 };
+const clock = { t: Date.parse("2026-12-05T00:00:00Z") };
+const budget = createBudget(limits, () => clock.t);
+assert.equal(budget.takeAssist("shopper"), true);
+assert.equal(budget.takeProvider("gemini"), true);
+assert.equal(budget.takeProvider("gemini"), false);
+assert.equal(budget.snapshot().gemini.used, 1);
+assert.equal(budget.takeSpeech("shopper"), true);
+assert.equal(budget.takeSpeech("shopper"), false);
+assert.equal(budget.takeAssist("shopper"), true);
+assert.equal(budget.takeAssist("shopper"), false);
+clock.t += 24 * 60 * 60 * 1000;
+assert.equal(budget.snapshot().gemini.used, 0);
+assert.equal(budget.takeSpeech("shopper"), true);
+
+assert.equal(needsAssist(10, { en: "Say the item again." }, "onion"), true);
+assert.equal(needsAssist(50, { en: "Onion is in Vegetables. How much do you need?" }, "onion"), false);
+
+const budgetFile = path.join(os.tmpdir(), `voice-shopper-budget-${process.pid}.json`);
+const savedClock = Date.parse("2026-12-05T03:00:00Z");
+const firstBudget = createBudget(limits, () => savedClock, budgetFile);
+assert.equal(firstBudget.takeProvider("grok"), true);
+const restoredBudget = createBudget(limits, () => savedClock, budgetFile);
+assert.equal(restoredBudget.snapshot().grok.used, 1);
+fs.rmSync(budgetFile, { force: true });
+
+const family = [
+  { id: "curd", parentId: null, name: "Curd", aliases: ["curd"], variant: null, section: "Dairy", aisle: "4", side: "left", position: "front", price: null, unit: "pack", byWeight: false, stock: null },
+  { id: "curd-milky", parentId: "curd", name: "Milky Mist", aliases: ["milky mist"], variant: null, section: "Dairy", aisle: "4", side: "left", position: "front", price: null, unit: "pack", byWeight: false, stock: null },
+  { id: "curd-plain", parentId: "curd-milky", name: "Milky Mist plain", aliases: ["plain"], variant: "plain", section: "Dairy", aisle: "4", side: "left", position: "front", price: 40, unit: "pack", byWeight: false, stock: 10 },
+  { id: "curd-low", parentId: "curd-milky", name: "Milky Mist low fat", aliases: ["low fat"], variant: "low fat", section: "Dairy", aisle: "4", side: "left", position: "front", price: 45, unit: "pack", byWeight: false, stock: 8 },
+];
+catalog.push(...family);
+const curd = createSession();
+const curdAsk = resolveUtterance("curd", curd);
+assert.equal(curd.openParentId, "curd-milky");
+assert.match(curdAsk.en, /plain/);
+assert.match(curdAsk.en, /low fat/);
+assert.equal(resolveUtterance("plain", curd).location.id, "curd-plain");
+for (const row of family) {
+  const index = catalog.findIndex((item) => item.id === row.id);
+  if (index >= 0) catalog.splice(index, 1);
+}
+assert.equal(catalog.some((item) => item.id === "aavin" && item.parentId === "milk"), true);
+
 console.log("resolve checks passed");
+await import("./route-test.mjs");
+await import("./services/admin-test.mjs");
