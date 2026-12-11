@@ -61,6 +61,8 @@ a { color: var(--accent); }
   padding: 1.1rem;
 }
 
+.table-wrap { overflow-x: auto; }
+
 .grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -166,8 +168,18 @@ th { color: var(--muted); font-size: 0.75rem; font-weight: 500; }
 #desk { display: grid; gap: 1rem; }
 
 @media (max-width: 800px) {
+  main {
+    width: min(960px, calc(100% - 1.25rem));
+    padding-bottom: max(2rem, env(safe-area-inset-bottom));
+  }
   .grid { grid-template-columns: 1fr 1fr; }
   .wide { grid-column: span 2; }
   .variant-row { grid-template-columns: 1fr 1fr; }
   header { align-items: start; flex-direction: column; }
+  .actions { flex-wrap: wrap; justify-content: start; }
+}
+
+@media (max-width: 520px) {
+  .grid, .variant-row { grid-template-columns: 1fr; }
+  .wide { grid-column: auto; }
 }
