@@ -6,7 +6,9 @@ This is the design the running app follows. The catalog is the only source of ai
 
 | Piece | Owns | Does not own |
 | --- | --- | --- |
-| `public/catalog.js` | Names, aliases, price, stock, aisle | The conversation |
+| `public/catalog.js` | Names, aliases, price, stock, section, aisle, bay | The conversation |
+| `public/floor.js` | The one floor plan and the walk from the last spot to a bay | Prices and stock |
+| `public/walk.js` | Step length and the arrow pose along that walk | Which product was asked for |
 | `public/resolve.js` | Language, intent, quantity, confirm, bill | The microphone, the network, API keys |
 | `public/app.js` | Listening, the screen, when to ask for a rewrite, the saved trip | Prices and aisles |
 | `server.js` | Gemini, Grok, Wispr, neural speech, Razorpay orders | The bill lines |
@@ -22,7 +24,9 @@ This is the design the running app follows. The catalog is the only source of ai
 
 **Payment closes the sale only after Razorpay confirms it.** Saying pay, or yes when the bill is ready and nothing else is waiting, opens the checkout on the shop page. The shop checks Razorpay’s signature, then shows that the bill is paid and clears it without returning stock. The shop UPI code is a scan of the owner’s ID. It does not close the bill.
 
-**The trip stays in the browser.** Language, the open question, the queue, and the bill are saved in `sessionStorage` for this tab. A refresh keeps the bill. The server stores none of that, so a restart cannot corrupt a shopper's trip. Closing the tab starts a new trip.
+**The trip stays in the browser.** Language, the open question, the queue, the bill, and the last place on the floor are saved in `sessionStorage` for this tab. A refresh keeps the bill and that place. The server stores none of that, so a restart cannot corrupt a shopper's trip. Closing the tab starts a new trip.
+
+**One floor, on every screen.** Produce and Dairy sit across the top. Sections A–H run underneath, then checkout and the entrance. Each in-stock catalog item has its own bay on that plan. The route stays in the gaps between sections. The arrow follows steps from the phone, or a short replay when the device has no motion. A phone slides this same plan sideways. The sections are not stacked into a second map. “I’m at staples” moves the start to that section. “Start from the entrance” puts it back at the door. Out of stock draws no route. The spoken place is still the catalog row, not a guess from the drawing. Category names on the cards are signs. They are not extra products.
 
 **Keys stay on the server.** The browser receives `/api/status`, which says whether assist is ready and how much of today's budget is used. It never receives `GEMINI_API_KEY` or `XAI_API_KEY`.
 
@@ -49,7 +53,7 @@ This is the design the running app follows. The catalog is the only source of ai
 1. The browser hears a line and notes its language and tone.
 2. Every turn calls `/api/understand` before the local hear. A rewrite that resolves to a shop reply is kept. “Say the item again” is thrown away.
 3. If Gemini returns nothing, a remembered command is tried, then the local hear. `resolveUtterance` returns what to say, in the shopper's language and in English.
-4. The screen, the map point, and the bill update from the catalog result.
+4. The screen, the walk to that bay, and the bill update from the catalog result.
 5. The session is saved in the tab.
 6. The reply is spoken, neural voice first.
 

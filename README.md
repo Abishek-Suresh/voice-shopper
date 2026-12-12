@@ -10,7 +10,7 @@ The application connects to a backend product catalog, which acts as the single 
 
 Customers can communicate in **English, Tamil, Hindi, Malayalam, Telugu, or Kannada**, including mixed-language conversations. A regional sentence is spoken and shown in that language, with English underneath. A clear English ask switches the reply to English. A short yes or a quantity stays in the language already in use. Please, hurry, or “I can’t find it” gets a short lead in that same language.
 
-Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A spoken yes subtracts that quantity from the catalog. The store map marks the shelf with a point on a white disc. The next item is measured from that spot. Say “start from the entrance” to put the point back at the door. When the owner has saved the shop UPI ID, the bill shows a code for that ID and that total. Scanning it does not close the bill.
+Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A spoken yes subtracts that quantity from the catalog. The store map is one floor: Produce and Dairy across the top, then sections A–H, checkout, and the entrance. Each catalog item has its own bay. A route is drawn along the walking gaps and an arrow follows it. On a phone the same plan slides sideways. It is not redrawn. Say “start from the entrance” to begin at the door again, or “I’m at staples” to correct the spot. When the owner has saved the shop UPI ID, the bill shows a code for that ID and that total. Scanning it does not close the bill.
 
 It starts and runs with no API key. Place, stock, price, and the bill still work from the catalog alone. When a Gemini key is set, every spoken turn asks Gemini first. The UI shows whether that assist is ready.
 
@@ -35,7 +35,7 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 
 - **Automatic Voice Recognition** : Speech recognition starts automatically when the application opens and resumes listening after every assistant response. No manual microphone or talk button is required.
 - **Multilingual Communication** : Supports English, Tamil, Hindi, Malayalam, Telugu, and Kannada, including mixed-language conversations. A regional ask stays bilingual. A clear English ask is English only. The reply matches a polite, hurried, or frustrated tone.
-- **Product Location Tracking** : When a requested product is in stock, the assistant provides its exact location using catalog information, including the store section, aisle, side, and position. The store map marks that spot with a point. The next item is measured from the last place. Say “start from the entrance” to begin at the door again.
+- **Product Location Tracking** : When a requested product is in stock, the assistant says its section, aisle, and bay from the catalog. The map draws the walk from the last spot to that bay and moves an arrow along it. A phone without motion replays the walk. Say “I’m at staples” to jump to a section, or “start from the entrance” to begin at the door. Out of stock draws nothing.
 - **Store Browse** : Customers can ask what else is in the store and get a short catalog summary.
 - **Real-Time Stock Availability** : If a product is out of stock, the assistant informs the customer accordingly. It does not provide a location, request a quantity, or add the unavailable product to the bill. A sale that uses the last of an item says it is now out of stock.
 - **Quantity Selection** : After providing the product location, the assistant asks the customer how much of the item they would like to purchase. Asking for more than the catalog has left stays on that question and says how much remains.
@@ -121,26 +121,36 @@ It also carries Tamil, Hindi, and English aliases so the same product can be ask
 
 ### Demo store items
 
-| Item | Section | Aisle | Side / position | Price | Stock | Say it as |
+| Item | Section | Aisle | Bay | Price | Stock | Say it as |
 | --- | --- | --- | --- | --- | --- | --- |
-| Onion | Vegetables | 1 | right, near the entrance | ₹40/kg | 30 | vengayam, pyaaz, onion |
-| Banana | Vegetables | 1 | right, fruit bay near the back | ₹48/kg | 22 | vazhai, kela, banana |
-| Papaya | Vegetables | 1 | right, halfway along | ₹40/kg | **0 (out of stock)** | pappaali, papita, papaya |
-| Country tomato | Vegetables | 1 | left, first tomato crate | ₹30/kg | 15 | country / nattu (after thakkali / tamatar) |
-| Bangalore tomato | Vegetables | 1 | left, second tomato crate | ₹36/kg | 9 | bangalore (after thakkali / tamatar) |
-| Aavin standard milk | Dairy | 4 | left, first bay | ₹48/L | 24 | paal / doodh → standard |
-| Aavin toned milk | Dairy | 4 | left, second bay | ₹52/L | 18 | paal / doodh → toned |
-| Aavin slim milk | Dairy | 4 | left, third bay | ₹54/L | 6 | paal / doodh → slim |
-| Bread | Bakery | 3 | left, end of the aisle | ₹45/pack | 12 | bread, double roti |
-| Rice | Staples | 6 | right, middle of the aisle | ₹62/kg | 40 | arisi, chawal, rice |
+| Onion | Fresh produce | vegetables | 1 | ₹40/kg | 30 | vengayam, pyaaz, onion |
+| Banana | Fresh produce | fruits | 1 | ₹48/kg | 22 | vazhai, kela, banana |
+| Papaya | Fresh produce | fruits | 2 | ₹40/kg | **0 (out of stock)** | pappaali, papita, papaya |
+| Country tomato | Fresh produce | vegetables | 2 | ₹30/kg | 15 | country / nattu (after thakkali / tamatar) |
+| Bangalore tomato | Fresh produce | vegetables | 3 | ₹36/kg | 9 | bangalore (after thakkali / tamatar) |
+| Aavin standard milk | Dairy | milk, fridge | 1 | ₹48/L | 24 | paal / doodh → standard |
+| Aavin toned milk | Dairy | milk, fridge | 2 | ₹52/L | 18 | paal / doodh → toned |
+| Aavin slim milk | Dairy | milk, fridge | 3 | ₹54/L | 6 | paal / doodh → slim |
+| Bread | Packaged foods | B, east side | 4 | ₹45/pack | 12 | bread, double roti |
+| Rice | Staples | E, east side | 2 | ₹62/kg | 40 | arisi, chawal, rice |
 
 Tomato and milk are asked as the parent first; the assistant then asks which variant. Gemini decides the rest: a real grocery this shop does not stock (mango, toothpaste) is “not present in the shop”; gibberish or a non-item (laptop, asdf) asks for an item name. With no model key, a local grocery list makes the same split.
 
-## Live link
+## Round 2 and Round 3
 
-**https://voice-shopper-production.up.railway.app/**
+**Round 3 build 1.0 is the official version.** Round 2 stays on its own address. Open either shop in Chrome and allow the microphone. No API key is required on the host.
 
-Open the link in Chrome and allow the microphone. No API key is required on the host.
+| | Round 2 | Round 3 build 1.0 (official) |
+| --- | --- | --- |
+| Address | https://voice-shopper-production.up.railway.app | https://voice-shopper-next-production.up.railway.app |
+| Git | Tag `round-2`, commit `8261499`. That service stays on this commit. | Tag `round-3-build-1.0`, commit `9bfbf24`. The address above follows `main`. |
+| Map | The spoken aisle lights up on the earlier floor plan. | Build 1.0 marks the shelf with a point and measures the next item from there. `main` then draws one eight-section floor, a walking route, and the same plan on a phone. |
+| Stock | A yes adds the line. The catalog count stays as it was. | A yes subtracts that quantity. Removing the line, or clearing the bill before payment, puts it back. |
+| Payment | The bill shows a UPI code for the total. | Say pay to open Razorpay. The bill closes only after Razorpay confirms. The shop UPI code can still be scanned. |
+| Owner desk | The floor is the whole shop. | `/admin/` edits the live catalog and the shop UPI ID. |
+| Understanding | The local catalog answers. Gemini or Grok is optional for a free-form line. | Gemini hears every turn first. A grocery this shop does not stock is named as not present. A reply Gemini accepts is remembered for when the model is offline. |
+
+The Round 3 address serves `main`, so it includes the walking floor that followed tag `round-3-build-1.0`. Round 2 does not pick up those pushes.
 
 ## Example conversation path
 
@@ -149,7 +159,7 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 ### Path A — Tamil item to bill (about 60 seconds)
 
 1. Say: **vengayam**  
-   Expect: onion place in Tamil + English, aisle 1 highlighted, then “how much?”
+   Expect: onion place in Tamil + English, Fresh produce bay 1, then “how much?”
 2. Say: **2 kg**  
    Expect: confirm add to bill (still bilingual).
 3. Say: **billil serthudunga** (or **yes**)  
@@ -162,7 +172,7 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 ### Path B — Hindi item to bill (about 60 seconds)
 
 1. Say: **pyaaz kahan hai**  
-   Expect: onion place in Hindi + English, aisle 1 highlighted, then “kitna?” / how much.
+   Expect: onion place in Hindi + English, Fresh produce bay 1, then “kitna?” / how much.
 2. Say: **do kilo** or **2 kg**  
    Expect: confirm add to bill (still bilingual).
 3. Say: **haan, kripya ise bill mein jod den** (or **han**)  
@@ -189,7 +199,7 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 
 ### What to watch on screen
 
-- **Store map:** the matching aisle lights up, and a point with a white disc sits on that shelf. No route line.
+- **Store map:** the matching section lights up. A route runs along the aisle gaps to that bay, and the arrow walks it. The same eight-section plan is used on a phone; slide it sideways. Out of stock has no pin and no route.
 - **Bill:** lines animate in; total updates after a yes. The UPI code is the ID the owner saved, for that total. Scanning it does not close the bill. Say pay to open Razorpay.
 - **Assist line:** may say Gemini is ready, or that no key is set. The demo above still works without a key.
 
@@ -197,13 +207,13 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 
 Hosted on [Railway](https://railway.app) from the GitHub repo [`Abishek-Suresh/voice-shopper`](https://github.com/Abishek-Suresh/voice-shopper).
 
-- **Platform:** Railway Web Service  
-- **Source:** GitHub `main` (auto-redeploys on push)  
-- **Runtime:** Docker (`Dockerfile`) or Node (`node server.js`)  
-- **Port:** `3000` (set `PORT=3000` and point public networking at the same port)  
-- **Secrets:** none required  
+- **Official shop (Round 3):** https://voice-shopper-next-production.up.railway.app — follows `main`
+- **Round 2:** https://voice-shopper-production.up.railway.app — pinned to tag `round-2`
+- **Runtime:** Docker (`Dockerfile`) or Node (`node server.js`)
+- **Port:** `3000` (set `PORT=3000` and point public networking at the same port)
+- **Secrets:** none required for the shop floor  
 
-On the live host, speech recognition and the full local assistant run in Chrome. Neural Tamil/Hindi/English voices fall back to the browser voice because the Docker image is Node-only.
+On the live host, speech recognition and the full local assistant run in Chrome. The Docker image includes `edge-tts` for the neural voices. If that call fails, the page uses the browser voice.
 
 ## Run it locally
 
