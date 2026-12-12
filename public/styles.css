@@ -165,10 +165,10 @@ main {
 
 .stage {
   display: grid;
-  grid-template-columns: 1.05fr 1.1fr;
+  grid-template-columns: 1fr 1fr;
   grid-template-areas:
-    "live plan"
-    "bill plan";
+    "live bill"
+    "plan plan";
   gap: 1rem;
   margin-top: 1.1rem;
   align-items: start;
@@ -202,20 +202,233 @@ main {
   color: var(--muted);
 }
 
+.map-scroll-hint {
+  display: none;
+  margin: 0.55rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
 .floor {
   margin-top: 0.75rem;
-  padding: 0.7rem;
-  border-radius: 1.1rem;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.2)),
-    #cfd6c8;
-  border: 1px solid #b7c0b2;
+  overflow: hidden;
+  border-radius: 1.15rem;
+}
+
+.store-plan {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1040 / 640;
+  container-type: inline-size;
+  border-radius: 1.15rem;
+  overflow: hidden;
+  background-color: #efeae0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.45) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.45) 1px, transparent 1px);
+  background-size: 2.4% 3.8%;
+  box-shadow: inset 0 0 0 clamp(8px, 1.1cqi, 12px) #3e4752;
 }
 
 .store-map {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: auto;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.wing,
+.service,
+.zone-banner,
+.bay-card,
+.checkout,
+.entrance-label {
+  position: absolute;
+  margin: 0;
+}
+
+.wing,
+.service {
+  display: grid;
+  place-content: center;
+  gap: 0.1rem;
+  border-radius: 0.7cqi;
+  background: #3e4752;
+  color: #f4f7fb;
+  text-align: center;
+}
+
+.wing p,
+.service p,
+.zone-banner p,
+.checkout p,
+.bay-card header,
+.bay-card li {
+  margin: 0;
+}
+
+.wing p:first-child,
+.service p:first-child {
+  font-size: clamp(0.68rem, 3cqi, 0.85rem);
+  font-weight: 600;
+}
+
+.wing p:last-child,
+.service p:last-child {
+  font-size: clamp(0.6rem, 2.2cqi, 0.75rem);
+  opacity: 0.8;
+}
+
+.zone-banner {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.15rem;
+  border-radius: 0.7cqi;
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 0.4cqi 1.2cqi rgba(24, 32, 27, 0.12);
+  container-type: inline-size;
+}
+
+.zone-banner.produce {
+  background:
+    radial-gradient(circle at 12% 70%, #e25b3a 0 0.7cqi, transparent 0.8cqi),
+    radial-gradient(circle at 28% 40%, #f2c14e 0 0.85cqi, transparent 0.95cqi),
+    radial-gradient(circle at 78% 62%, #7bc96f 0 0.9cqi, transparent 1cqi),
+    linear-gradient(100deg, #2f8a45, #3eaf62 55%, #67c56a);
+}
+
+.zone-banner.dairy {
+  background:
+    linear-gradient(100deg, rgba(255, 255, 255, 0.18), transparent 30%),
+    linear-gradient(100deg, #355f86, #4d7ea8 60%, #6f9ec4);
+}
+
+.zone-banner p:first-child {
+  font-size: clamp(0.85rem, 7cqi, 1.35rem);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.zone-banner p:last-child {
+  font-size: clamp(0.68rem, 4cqi, 0.95rem);
+  opacity: 0.92;
+}
+
+.bay-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 0.55cqi;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 0.25cqi 0.8cqi rgba(24, 32, 27, 0.08);
+  container-type: inline-size;
+}
+
+.bay-card header {
+  padding: 0.45em 0.35em 0.3em;
+  background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+  color: #fff;
+  font-size: clamp(0.62rem, 8cqi, 0.78rem);
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.bay-card ol {
+  list-style: none;
+  margin: 0;
+  padding: 0.35cqi;
+  display: grid;
+  grid-template-rows: repeat(4, 1fr);
+  gap: 0.28cqi;
+  flex: 1;
+}
+
+.bay-card li {
+  display: grid;
+  grid-template-columns: 1.15em 1fr;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0 0.3em;
+  border-radius: 0.35em;
+  background: #f7f5f0;
+  color: #243028;
+  font-size: clamp(0.58rem, 6.4cqi, 0.72rem);
+  line-height: 1.15;
+}
+
+.bay-swatch {
+  height: 1.35cqi;
+  border-radius: 0.2cqi;
+  background:
+    linear-gradient(90deg, #f2c14e 0 25%, #e25b3a 0 50%, #7bc96f 0 75%, #6aa6d8 0 100%);
+}
+
+.checkout {
+  display: grid;
+  align-content: center;
+  gap: 0.35cqi;
+  padding: 0.45cqi 0.8cqi;
+  border-radius: 0.7cqi;
+  background: #1e3a5f;
+  color: #fff;
+}
+
+.checkout p {
+  font-size: clamp(0.62rem, 3.2cqi, 0.8rem);
+  font-weight: 600;
+  text-align: center;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.45cqi;
+  align-items: end;
+}
+
+.till {
+  display: block;
+  height: 1.5cqi;
+  border-radius: 0.25cqi 0.25cqi 0 0;
+  background:
+    linear-gradient(#9fd0ef, #9fd0ef) top / 70% 45% no-repeat,
+    #d7deE6;
+  box-shadow: 0 0.15cqi 0 #0f2744;
+}
+
+.till-gap {
+  display: block;
+}
+
+.store-plan .entrance-label {
+  display: grid;
+  place-items: center;
+  background: #1d4ed8;
+  color: #fff;
+  border-radius: 0.45cqi;
+  font-size: clamp(0.68rem, 2.8cqi, 0.85rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.store-plan .aisle {
+  transform: none;
+}
+
+.store-plan .aisle.on {
+  transform: none;
+  z-index: 2;
+  outline: 0.28cqi solid #143d2a;
+  outline-offset: 0.15cqi;
+  box-shadow: 0 0 0 0.45cqi rgba(20, 61, 42, 0.18);
 }
 
 .store-shell {
@@ -247,9 +460,17 @@ main {
   fill: #243028;
 }
 
+.store-map .aisle-no {
+  font-size: 9px;
+}
+
 .aisle-name {
   font-size: 12px;
   font-weight: 600;
+}
+
+.store-map .aisle-name {
+  font-size: 7px;
 }
 
 .shelf-face {
@@ -307,35 +528,8 @@ main {
   font-weight: 600;
 }
 
-.aisle {
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.aisle .shelf-run {
-  transition: stroke 0.35s ease, stroke-width 0.35s ease, filter 0.35s ease;
-  stroke: transparent;
-  stroke-width: 0;
-}
-
-.aisle.on {
-  transform: scale(1.03);
-}
-
-.aisle.on .shelf-run {
-  stroke: #143d2a;
-  stroke-width: 3;
-}
-
-.aisle.on .path-lane {
-  fill: rgba(31, 122, 77, 0.28);
-}
-
-.aisle.on .aisle-name,
-.aisle.on .aisle-no {
-  fill: #0f3a26;
-  font-weight: 700;
+.store-plan .aisle {
+  transition: outline-color 0.35s ease, box-shadow 0.35s ease;
 }
 
 .route,
@@ -346,7 +540,7 @@ main {
 .route-casing {
   fill: none;
   stroke: #ffffff;
-  stroke-width: 11;
+  stroke-width: var(--route-case, 22);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -354,10 +548,10 @@ main {
 .route-line {
   fill: none;
   stroke: #1a73e8;
-  stroke-width: 6;
+  stroke-width: var(--route-line, 12);
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 12 10;
+  stroke-dasharray: 22 16;
   animation: route-flow 0.7s linear infinite;
 }
 
@@ -368,10 +562,10 @@ main {
   animation: ping 1.6s ease-out infinite;
 }
 
-.you-dot {
+.you-arrow {
   fill: #1a73e8;
   stroke: #fff;
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 
 .pin-back {
@@ -793,10 +987,80 @@ ul {
   }
 }
 
+@media (max-width: 860px) {
+  .map-scroll-hint {
+    display: block;
+  }
+
+  .floor {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+
+  .store-plan {
+    width: 64rem;
+    min-width: 64rem;
+    scroll-snap-align: start;
+  }
+
+  main {
+    padding-inline: max(0.75rem, env(safe-area-inset-left)) max(0.75rem, env(safe-area-inset-right));
+  }
+
+  .ear {
+    display: flex;
+    gap: 0.4rem;
+    width: 100%;
+    margin-top: 0.35rem;
+    padding: 0.15rem 0.15rem 0.35rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    border: 0;
+    background: transparent;
+  }
+
+  .ear::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ear-btn {
+    flex: 0 0 auto;
+    min-width: 4.6rem;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--panel-solid) 88%, transparent);
+    font-size: 0.95rem;
+    scroll-snap-align: start;
+  }
+
+  .heard {
+    font-size: clamp(1.35rem, 6vw, 1.7rem);
+  }
+
+  .reply {
+    font-size: clamp(1.05rem, 4.6vw, 1.25rem);
+    line-height: 1.35;
+  }
+
+  #place-name {
+    font-size: clamp(1.35rem, 6vw, 1.7rem);
+  }
+
+  .place-board {
+    margin-top: 0.85rem;
+  }
+}
+
 @media (max-width: 560px) {
   .pay svg {
     width: 6.2rem;
     height: 6.2rem;
   }
-
 }

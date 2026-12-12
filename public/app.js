@@ -2,7 +2,8 @@ import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance
 import { applyLearned, learnedPhrase, noteLearned, parseAssist } from "./learned.js";
 import { catalog, replaceCatalog, setStock } from "./catalog.js";
 import { qrSvg } from "./qr.js";
-import { routePath, routeTo } from "./route.js";
+import { MAP_H, MAP_W, renderFloor, routePath, routeTo } from "./route.js";
+import { STEP_PX, createStepCounter, pathLength, poseAt } from "./walk.js";
 
 const SESSION_KEY = "voice-shopper-session";
 
@@ -16,8 +17,10 @@ function loadSession() {
     session.queue = Array.isArray(saved.queue) ? saved.queue : [];
     session.bill = Array.isArray(saved.bill) ? saved.bill : [];
     session.pending = saved.pending || null;
-    session.stand = saved.stand && Number.isFinite(saved.stand.x) && Number.isFinite(saved.stand.y)
-      ? { x: saved.stand.x, y: saved.stand.y }
+    const stand = saved.stand;
+    const onThisFloor = saved.map === "wide";
+    session.stand = onThisFloor && stand && Number.isFinite(stand.x) && Number.isFinite(stand.y)
+      ? { x: stand.x, y: stand.y }
       : null;
     session.guidedId = saved.guidedId || null;
   } catch {
@@ -34,6 +37,7 @@ function saveSession() {
       queue: session.queue,
       bill: session.bill,
       pending: session.pending,
+      map: "wide",
       stand: session.stand,
       guidedId: session.guidedId,
     }));
@@ -460,31 +464,100 @@ function renderBill() {
   else payNote.textContent = "Razorpay keys are not on this shop yet.";
 }
 
+let walk = null;
+let realSteps = false;
+const stepCounter = createStepCounter();
+
+function stopWalk() {
+  if (walk?.timer) clearInterval(walk.timer);
+  walk = null;
+}
+
+function paintWalk() {
+  if (!walk) return;
+  const pose = poseAt(walk.points, walk.distance);
+  const you = document.querySelector("#you");
+  const note = document.querySelector("#plan-note");
+  if (!pose || !you) return;
+  you.setAttribute("transform", `translate(${pose.x},${pose.y}) rotate(${pose.deg})`);
+  you.classList.remove("hidden");
+  session.stand = { x: pose.x, y: pose.y };
+  if (note) note.textContent = pose.done ? "You are here" : "Walking the aisle";
+  if (pose.done && walk.timer) {
+    clearInterval(walk.timer);
+    walk.timer = null;
+  }
+}
+
+function advanceWalk() {
+  if (!walk) return;
+  walk.distance = Math.min(pathLength(walk.points), walk.distance + STEP_PX);
+  paintWalk();
+}
+
+function beginWalk(points) {
+  stopWalk();
+  if (!points || points.length < 2) return;
+  const route = document.querySelector("#route");
+  const drawn = routePath(points);
+  document.querySelector("#route-line")?.setAttribute("d", drawn);
+  document.querySelector("#route-casing")?.setAttribute("d", drawn);
+  route?.classList.remove("hidden");
+  walk = { points, distance: 0, timer: null };
+  paintWalk();
+  if (!realSteps) {
+    walk.timer = setInterval(() => {
+      if (realSteps) {
+        clearInterval(walk.timer);
+        walk.timer = null;
+        return;
+      }
+      advanceWalk();
+    }, 420);
+  }
+}
+
+function armMotion() {
+  if (armMotion.done) return;
+  armMotion.done = true;
+  window.addEventListener("devicemotion", (event) => {
+    const accel = event.accelerationIncludingGravity;
+    if (!accel) return;
+    const mag = Math.hypot(accel.x || 0, accel.y || 0, accel.z || 0);
+    if (!stepCounter.push(mag, event.timeStamp || Date.now())) return;
+    realSteps = true;
+    if (walk?.timer) {
+      clearInterval(walk.timer);
+      walk.timer = null;
+    }
+    advanceWalk();
+  });
+}
+
+function placeText(item) {
+  const bay = item.bay ? `bay ${item.bay}` : item.position;
+  return `${item.section} · ${item.aisle} · ${bay} · ${item.stock} in stock.`;
+}
+
 function markAisle(item, from = null) {
-  const aisle = item && item.stock !== 0 ? String(item.aisle) : "";
+  const trip = item && item.stock !== 0 ? routeTo(item, from) : null;
   for (const el of document.querySelectorAll(".aisle")) {
-    el.classList.toggle("on", el.dataset.aisle === aisle);
+    el.classList.toggle("on", el.dataset.aisle === (trip?.sectionId || ""));
   }
   const marker = document.querySelector("#marker");
   const route = document.querySelector("#route");
-  const line = document.querySelector("#route-line");
-  const casing = document.querySelector("#route-casing");
   const note = document.querySelector("#plan-note");
-  const you = document.querySelector("#you");
-  const trip = routeTo(item, from);
-  if (!marker || !trip || !routePath(trip.points)) {
+  if (!marker || !trip) {
     marker?.classList.add("hidden");
     route?.classList.add("hidden");
+    document.querySelector("#you")?.classList.add("hidden");
+    stopWalk();
     if (note) note.textContent = "Top-down floor plan";
     return null;
   }
-  line?.setAttribute("d", "");
-  casing?.setAttribute("d", "");
-  route?.classList.add("hidden");
-  you?.setAttribute("transform", `translate(${trip.x}, ${trip.y})`);
   marker.setAttribute("transform", `translate(${trip.x}, ${trip.y})`);
   marker.classList.remove("hidden");
-  if (note) note.textContent = "You are here";
+  beginWalk(trip.points);
   return trip;
 }
 
@@ -537,15 +610,21 @@ function showShelf(result) {
 }
 
 function showPlace(result) {
+  if (result?.here) {
+    session.stand = { x: result.here.x, y: result.here.y };
+    const guided = catalog.find((row) => row.id === session.guidedId) || null;
+    hideShelf();
+    if (guided && guided.stock !== 0) markAisle(guided, session.stand);
+    return;
+  }
   if (result?.fromEntrance) {
     session.stand = null;
     const guided = catalog.find((row) => row.id === session.guidedId) || null;
     hideShelf();
     if (guided && guided.stock !== 0) {
-      const trip = markAisle(guided, null);
-      session.stand = trip ? { x: trip.x, y: trip.y } : null;
+      markAisle(guided, null);
       placeName.textContent = guided.name;
-      placeEn.textContent = `${guided.section} · aisle ${guided.aisle} · ${guided.side} side · ${guided.position}.`;
+      placeEn.textContent = placeText(guided);
     } else {
       session.guidedId = null;
       placeName.textContent = "Waiting for an item";
@@ -575,11 +654,8 @@ function showPlace(result) {
   const from = session.stand;
   const trip = markAisle(item, from);
   if (!trip) return;
-  session.stand = { x: trip.x, y: trip.y };
   session.guidedId = item.id;
-  placeEn.textContent = from
-    ? `${item.section} · aisle ${item.aisle} · ${item.side} side · ${item.position} · ${item.stock} in stock.`
-    : `${item.section} · aisle ${item.aisle} · ${item.side} side · ${item.position} · ${item.stock} in stock.`;
+  placeEn.textContent = placeText(item);
 }
 
 function isRegionalLang(lang) {
@@ -1444,7 +1520,20 @@ async function claimPayment() {
   }
 }
 
-markAisle(null);
+if (session.stand && (session.stand.x < 0 || session.stand.y < 0 || session.stand.x > MAP_W || session.stand.y > MAP_H)) {
+  session.stand = null;
+}
+renderFloor(document.querySelector("#floor"));
+{
+  const guided = catalog.find((row) => row.id === session.guidedId) || null;
+  if (guided && guided.stock !== 0) markAisle(guided, session.stand);
+  else markAisle(null);
+}
+armMotion();
+document.addEventListener("pointerdown", () => {
+  const ask = window.DeviceMotionEvent?.requestPermission;
+  if (typeof ask === "function") ask.call(window.DeviceMotionEvent).catch(() => {});
+}, { once: true });
 loadStatus();
 refreshCatalog();
 claimPayment();
@@ -1466,3 +1555,7 @@ pickVoice("te");
 pickVoice("kn");
 listen();
 ensureMic().catch(() => {});
+window.addEventListener("shopper-say", (event) => {
+  const text = typeof event.detail === "string" ? event.detail : "";
+  if (text) handleTranscript(text);
+});

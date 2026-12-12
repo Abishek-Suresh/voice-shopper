@@ -1,4 +1,5 @@
 import { catalog, childrenOf, sellable } from "./catalog.js";
+import { herePoint } from "./floor.js";
 import { groceryName } from "./groceries.js";
 import { learnedBlocks } from "./learned.js";
 
@@ -381,9 +382,11 @@ const spokenName = {
 
 const spokenSection = {
   Vegetables: { ta: "காய்கறிகள்", hi: "सब्ज़ी", ml: "പച്ചക്കറികൾ", te: "కూరగాయలు", kn: "ತರಕಾರಿಗಳು" },
+  "Fresh produce": { ta: "காய்கறிகள்", hi: "ताज़ी सब्ज़ी", ml: "പച്ചക്കറികൾ", te: "తాజా కూరగాయలు", kn: "ತಾಜಾ ತರಕಾರಿ" },
   Dairy: { ta: "பால் பொருட்கள்", hi: "डेयरी", ml: "പാൽ ഉൽപ്പന്നങ്ങൾ", te: "పాల ఉత్పత్తులు", kn: "ಹಾಲಿನ ಉತ್ಪನ್ನಗಳು" },
   Staples: { ta: "மளிகை", hi: "राशन", ml: "അരി ധാന്യങ്ങൾ", te: "సరుకులు", kn: "ದಿನಸಿ" },
   Bakery: { ta: "பேக்கரி", hi: "बेकरी", ml: "ബേക്കറി", te: "బేకరీ", kn: "ಬೇಕರಿ" },
+  "Packaged foods": { ta: "பேக்கரி", hi: "पैक्ड फूड", ml: "പായ്ക്ക് ഭക്ഷണം", te: "ప్యాక్ ఫుడ్", kn: "ಪ್ಯಾಕ್ ಆಹಾರ" },
 };
 
 const spokenSide = {
@@ -412,25 +415,25 @@ function local(map, key, lang) {
 }
 
 function placeLine(item, lang) {
-  const en = `${item.name}. ${item.section}, aisle ${item.aisle}, ${item.side} side, ${item.position}.`;
+  const bay = item.bay ? `bay ${item.bay}` : item.position;
+  const en = `${item.name}. ${item.section}, ${item.aisle}, ${bay}.`;
   if (!isRegional(lang)) return { say: en, en };
   const name = local(spokenName, item.id, lang);
   const section = local(spokenSection, item.section, lang);
-  const side = local(spokenSide, item.side, lang);
-  const position = local(spokenPosition, item.position, lang);
+  const shelf = item.bay || item.position;
   if (lang === "ta") {
-    return { say: `${name}. ${section} பகுதி, வரிசை ${item.aisle}, ${side}, ${position}.`, en };
+    return { say: `${name}. ${section}, ${item.aisle}, அலமாரி ${shelf}.`, en };
   }
   if (lang === "hi") {
-    return { say: `${name}. ${section} सेक्शन, गलियारा ${item.aisle}, ${side}, ${position}.`, en };
+    return { say: `${name}. ${section}, ${item.aisle}, शेल्फ ${shelf}.`, en };
   }
   if (lang === "te") {
-    return { say: `${name}. ${section} విభాగం, వరుస ${item.aisle}, ${side}, ${position}.`, en };
+    return { say: `${name}. ${section}, ${item.aisle}, షెల్ఫ్ ${shelf}.`, en };
   }
   if (lang === "kn") {
-    return { say: `${name}. ${section} ವಿಭಾಗ, ಸಾಲು ${item.aisle}, ${side}, ${position}.`, en };
+    return { say: `${name}. ${section}, ${item.aisle}, ಶೆಲ್ಫ್ ${shelf}.`, en };
   }
-  return { say: `${name}. ${section} വിഭാഗം, വരി ${item.aisle}, ${side}, ${position}.`, en };
+  return { say: `${name}. ${section}, ${item.aisle}, ഷെൽഫ് ${shelf}.`, en };
 }
 
 function variantQuestion(parent, lang) {
@@ -1238,6 +1241,8 @@ export function detectIntent(raw, text, hits, session) {
   const missing = spoken.match(/^missing:\s+(.+)$/) || normalized.match(/^missing:\s+(.+)$/);
   if (missing) return { intent: "unknown_item", entities: { name: missing[1].trim(), trusted: true } };
   if (isFromEntrance(spoken) || isFromEntrance(normalized)) return { intent: "from_entrance", entities: {} };
+  const here = herePoint(raw);
+  if (here) return { intent: "here", entities: here };
   if (isClearBill(spoken) || isClearBill(normalized)) return { intent: "clear_bill", entities: {} };
   if (isRemoveAsk(spoken) || isRemoveAsk(normalized)) {
     return { intent: "remove", entities: { items: found } };
@@ -1589,6 +1594,15 @@ function resolveCore(raw, session) {
 
   const hits = mapHits(findHits(text || raw));
   const intent = detectIntent(raw, text || raw, hits, session);
+
+  if (intent.intent === "here") {
+    const spot = intent.entities;
+    const guided = session.pending?.item;
+    const en = guided
+      ? `You're at ${spot.name}. ${guided.name} is still ${guided.section}, bay ${guided.bay || guided.position}.`
+      : `You're at ${spot.name}.`;
+    return { say: en, en, location: null, added: null, here: spot };
+  }
 
   if (session.pending?.stage === "qty" || session.pending?.stage === "bill") {
     if (["browse", "help", "greet", "aside", "bill", "pay", "paid", "cancel", "clear_bill", "remove", "find", "unknown_item", "from_entrance"].includes(intent.intent)) {
