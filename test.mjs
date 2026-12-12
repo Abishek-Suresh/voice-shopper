@@ -200,6 +200,20 @@ assert.equal(kannadaMango.language, "kn");
 assert.equal(kannadaMangoReply.location.id, "mango");
 assert.match(kannadaMangoReply.say, /[\u0C80-\u0CFF]/);
 
+const cheeseBlock = resolveUtterance("चीज़ कहाँ है", atLeft());
+assert.equal(cheeseBlock.location.id, "cheese-block");
+const cheeseSlices = resolveUtterance("चीज़ स्लाइस कहाँ है", atLeft());
+assert.equal(cheeseSlices.location.id, "cheese-slices");
+const creamCheese = resolveUtterance("क्रीम चीज़ कहाँ है", atLeft());
+assert.equal(creamCheese.location.id, "cream-cheese");
+const hindiBread = atLeft();
+const breadReply = resolveUtterance("ब्रेड कहाँ है", hindiBread);
+assert.equal(hindiBread.language, "hi");
+assert.equal(breadReply.location.id, "bread");
+const hindiShop = atLeft();
+const shopList = resolveUtterance("दुकान में क्या क्या चीज़ें हैं", hindiShop);
+assert.ok(shopList.shelf?.length >= 4);
+
 const hindiMangoSession = atLeft();
 const hindiMango = resolveUtterance("aam kahan hai", hindiMangoSession);
 assert.equal(hindiMango.location.id, "mango");

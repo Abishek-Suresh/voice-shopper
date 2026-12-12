@@ -767,7 +767,7 @@ function isBrowse(text) {
     /\bentha ellam undo\b/,
     /\bkadayil enthu\b/,
     /என்னென்ன|என்ன இருக்கு|கடையில் என்ன/,
-    /क्या क्या|कौन कौन|दुकान में|सामान|चीज़|चीज|उपलब्ध|मौजूद/,
+    /क्या क्या|कौन कौन|दुकान में|सामान|चीज़ें|चीजें|उपलब्ध|मौजूद/,
     /എന്തൊക്കെ|എന്തുണ്ട്|കടയിൽ എന്ത്/,
     /\b(em emi|emi undi|em undi|shop lo em|dukaan lo em)\b/,
     /\b(enu enu|enu ide|angadiyalli enu|angadiyalli)\b/,
