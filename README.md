@@ -213,6 +213,7 @@ Hosted on [Railway](https://railway.app) from the GitHub repo [`Abishek-Suresh/v
 - **Official shop (Round 3 build 1.0):** https://voice-shopper-next-production.up.railway.app — [docs/build-1.0.md](docs/build-1.0.md)
 - **Round 2:** https://voice-shopper-production.up.railway.app — pinned to tag `round-2` — [docs/round-2.md](docs/round-2.md)
 - **Build 1.1:** the larger floor, bigger catalog, and polished interface. Release tag `round-3-build-1.1` stays at `4cafc15`. The finished line is tag `round-3-build-1.1-end`. Notes are in [docs/build-1.1.md](docs/build-1.1.md). No public address is listed yet.
+- **Build 1.2 (Padi Saravana, 5th floor):** https://voice-shopper-1-2-production.up.railway.app — [docs/build-1.2.md](docs/build-1.2.md)
 - **Runtime:** Docker (`Dockerfile`) or Node (`node server.js`)
 - **Port:** `3000` (set `PORT=3000` and point public networking at the same port)
 - **Secrets:** none required for the shop floor  

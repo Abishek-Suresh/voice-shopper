@@ -1,5 +1,7 @@
 # Round 3 build 1.2
 
+Live shop: https://voice-shopper-1-2-production.up.railway.app
+
 Padi Saravana Stores, 5th floor. Build 1.1 ended at tag `round-3-build-1.1-end`. This build starts after that checkpoint. The same floor plan is still the shop. The drink aisle now names brands instead of Tea, Juice, and Soft drink.
 
 The Legend New Saravana Stores lists the 5th floor as fancy items, branded cosmetics, eatable items and food items, provisions, and vegetables and fruits. The same floor plan now uses those names. The bays stay where they were. The drink rows on aisle C are brands, so a later catalog can grow in place.
