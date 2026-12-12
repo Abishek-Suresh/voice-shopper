@@ -38,9 +38,11 @@ async function call(pathname, body) {
 const status = await call("/api/status");
 assert.equal(status.status, 200);
 const reported = JSON.parse(status.text);
-assert.equal(reported.budget.gemini.cap, 16);
-assert.equal(reported.budget.gemini.used, 0);
+assert.equal(reported.budget, undefined);
+assert.equal(reported.gemini, false);
 assert.equal(reported.razorpay, false);
+const bareSale = await call("/api/catalog/items/onion/sale", { quantity: 1, lineId: "no-cookie" });
+assert.equal(bareSale.status, 401);
 
 const emptyBill = await call("/api/pay/order", {});
 assert.equal(emptyBill.status, 400);

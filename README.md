@@ -62,7 +62,7 @@ Tap **தமிழ் / हिंदी / മലയാളം / EN** in the heade
 
 ### Optional Gemini / Grok assist
 
-Every spoken turn is sent to `/api/understand` before the local catalog decides. **Gemini is preferred** when a key is present; if Gemini fails or is unset, the server falls back to **Grok**. The prompt includes this shop’s live catalog — name, aisle, price, stock, and the Tamil, Hindi, Malayalam, Telugu, Kannada, and English names — plus the rules for variants, missing groceries, and non-items. Gemini also marks the language and the tone (polite, brief, urgent, or frustrated). A reply Gemini accepts is remembered, so the same grocery or non-item still works when Gemini is offline. The spoken line follows that tone in the customer’s language. A rewrite the shop understands is the reply that is used. Aisle, price, and stock in the spoken answer still come only from the catalog. If the model is down, over the daily cap, or returns nothing the shop can run, the local catalog answers.
+A turn the catalog already understands stays local. A messy or unknown line is sent to `/api/understand`. **Gemini is preferred** when a key is present; if Gemini fails or is unset, the server falls back to **Grok**. The prompt includes this shop’s live catalog — name, aisle, price, stock, and the Tamil, Hindi, Malayalam, Telugu, Kannada, and English names — plus the rules for variants, missing groceries, and non-items. Gemini also marks the language and the tone (polite, brief, urgent, or frustrated). A reply Gemini accepts is remembered, so the same grocery or non-item still works when Gemini is offline. The spoken line follows that tone in the customer’s language. A rewrite the shop understands is the reply that is used. Aisle, price, and stock in the spoken answer still come only from the catalog. If the model is down, over the daily cap, or returns nothing the shop can run, the local catalog answers.
 
 ```bash
 # Optional — not required for the hackathon demo
@@ -82,7 +82,7 @@ The design is written up in [DESIGN.md](DESIGN.md): the catalog is the only sour
 
 ### Assist budget
 
-`/api/understand` is the only route that spends the Gemini and Grok keys. A flood cannot keep calling them. After the budget, that route stops and the shopper still gets the local catalog answer, so aisle, bill, and speech keep working. `/api/status` reports how many Gemini and Grok calls have been used today. The bill stays in this browser tab across a refresh.
+`/api/understand` spends Gemini or Grok only when the catalog cannot answer, including when that route is called directly. After the budget, the route stops and the shopper still gets the local catalog answer. `/api/status` says whether assist is ready. It does not publish the remaining budget. The bill stays in this browser tab across a refresh. A phrase Gemini taught stays in this tab only.
 
 | Limit | Default | What happens after it |
 | --- | --- | --- |
@@ -91,6 +91,12 @@ The design is written up in [DESIGN.md](DESIGN.md): the catalog is the only sour
 | Gemini, whole app, per day | 16 calls | Gemini is skipped; Grok is still tried |
 | Grok, whole app, per day | 40 calls | Grok is skipped; local catalog answers |
 | Neural speech, one shopper, 10 minutes | 40 clips | Later lines use the browser voice |
+| Neural speech, one shopper, per day | 200 clips | Later lines use the browser voice |
+| Wispr, one address, 10 minutes | 8 clips | Later turns use the browser microphone |
+| Wispr, one address, per day | 24 clips | Later turns use the browser microphone |
+| Owner login, one address, 10 minutes | 8 attempts | Later attempts wait |
+| Stock sale or return, one address, 10 minutes | 30 | Later changes wait |
+| Stock sale or return, whole shop, per day | 800 | Later changes wait |
 
 ```bash
 GEMINI_DAILY_CAP=16
@@ -106,7 +112,7 @@ Gemini's free tier is 20 requests per day on Gemini 3.8 Flash. The default cap s
 | --- | --- | --- |
 | **Local (default)** | No | Catalog-grounded shopping + Chrome ASR |
 | **Wispr ear** | `WISPR_API_KEY` | Flow STT for regional speech; local intents unchanged |
-| **LLM assist (Gemini)** | `GEMINI_API_KEY` | Hears every turn first and rewrites it into one catalog command (preferred) |
+| **LLM assist (Gemini)** | `GEMINI_API_KEY` | Rewrites a line the catalog cannot answer into one command (preferred) |
 | **LLM assist (Grok)** | `XAI_API_KEY` | Same assist path when Gemini is off or unavailable |
 
 **Do not commit real keys.** Keep `.env` gitignored. Ship `.env.example` with empty placeholders only.
@@ -138,7 +144,7 @@ Tomato and milk are asked as the parent first; the assistant then asks which var
 
 ## Versions
 
-Each round has its own note, including how that version is built and what changed from the one before it. Round 3 build 1.0 is the official published shop. Build 1.1 is the larger floor, the bigger catalog, and the polished interface, tag `round-3-build-1.1`. Its address is not listed here. The living technical reference for the latest build is [TECHNICAL.md](TECHNICAL.md).
+Each round has its own note, including how that version is built and what changed from the one before it. Round 3 build 1.0 is the official published shop. Build 1.1 is the larger floor, the bigger catalog, and the polished interface, tag `round-3-build-1.1`. Its address is not listed here. The living technical reference for the latest build is [TECHNICAL.md](TECHNICAL.md). The December pentest and the fixes are in [docs/pentest.md](docs/pentest.md).
 
 | | Note |
 | --- | --- |

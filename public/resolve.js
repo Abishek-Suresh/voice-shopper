@@ -2001,6 +2001,15 @@ export function scoreResult(result, stage) {
   return score;
 }
 
+export function catalogCanAnswer(result, score) {
+  if (!result) return false;
+  const line = result.en || "";
+  if (/Say the item again|didn't catch|Give me an item name/i.test(line)) return false;
+  if (result.askEntrance || result.location || result.added || result.shelf?.length) return true;
+  if (/How much do you need|Add it to the bill|out of stock|not present in the shop|In this store we have|Added to the bill|Only .+ is left/i.test(line)) return true;
+  return score >= 20;
+}
+
 export function needsAssist(score, result, text) {
   if (/not present in the shop|Give me an item name|Say the item again|didn't catch|don't have|not in this store/i.test(result.en || "")) return true;
   if (score < 20) return true;

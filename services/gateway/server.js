@@ -2,6 +2,8 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createBudget } from "../../budget.js";
+import { clientIp, newShopperId, readShopperId, securityHeaders, shopperCookie } from "../../guard.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "../..");
@@ -57,30 +59,61 @@ setInterval(() => {
   for (const members of Object.values(pools)) members.forEach(probe);
 }, 2000).unref();
 
-function send(res, status, body) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+const stockBudget = createBudget({
+  geminiDaily: 0,
+  grokDaily: 0,
+  assistBurst: 0,
+  assistDaily: 0,
+  speechBurst: 0,
+}, () => Date.now(), process.env.BUDGET_PATH || path.join(root, "data", "gateway-budget.json"));
+
+function send(res, status, body, extra = {}) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...securityHeaders(),
+    ...extra,
+  });
   res.end(JSON.stringify(body));
 }
 
 function bufferRequest(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on("data", (chunk) => chunks.push(chunk));
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > 1_000_000) {
+        reject(new Error("too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
 }
 
-function forward(res, member, prefix, req, body, tried) {
+function forward(res, member, prefix, req, body, tried, extraHeaders = {}) {
   tried.add(member);
   const incoming = new URL(req.url || "/", "http://localhost");
   const target = new URL(incoming.pathname.replace(prefix, "") || "/", member.origin);
   target.search = incoming.search;
+  const setCookie = extraHeaders["x-set-shopper"] || "";
   const headers = { ...req.headers, host: target.host };
   delete headers["transfer-encoding"];
+  delete headers["x-shop-session"];
+  delete headers["x-set-shopper"];
+  if (extraHeaders["x-shop-session"]) headers["x-shop-session"] = extraHeaders["x-shop-session"];
   headers["content-length"] = String(body.length);
   const upstream = http.request(target, { method: req.method, headers }, (response) => {
-    res.writeHead(response.statusCode || 502, response.headers);
+    const responseHeaders = { ...response.headers, ...securityHeaders() };
+    if (setCookie) {
+      const prior = responseHeaders["set-cookie"];
+      responseHeaders["set-cookie"] = prior ? [].concat(prior, setCookie) : setCookie;
+    }
+    res.writeHead(response.statusCode || 502, responseHeaders);
     response.pipe(res);
   });
   upstream.setTimeout(15000, () => upstream.destroy());
@@ -88,7 +121,7 @@ function forward(res, member, prefix, req, body, tried) {
     member.up = false;
     const next = pick(member.role, member) || pools[member.role].find((row) => row.up && !tried.has(row));
     if (next && !tried.has(next) && !res.headersSent) {
-      forward(res, next, prefix, req, body, tried);
+      forward(res, next, prefix, req, body, tried, extraHeaders);
       return;
     }
     if (!res.headersSent) send(res, 503, { error: `${member.role} unavailable` });
@@ -96,9 +129,9 @@ function forward(res, member, prefix, req, body, tried) {
   upstream.end(body);
 }
 
-function proxy(req, res, member, prefix) {
+function proxy(req, res, member, prefix, extraHeaders) {
   bufferRequest(req)
-    .then((body) => forward(res, member, prefix, req, body, new Set()))
+    .then((body) => forward(res, member, prefix, req, body, new Set(), extraHeaders))
     .catch(() => {
       if (!res.headersSent) send(res, 400, { error: "bad request" });
     });
@@ -117,7 +150,11 @@ function serveFile(res, file) {
       send(res, 404, { error: "not found" });
       return;
     }
-    res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
+    res.writeHead(200, {
+      "Content-Type": types[path.extname(file)] || "application/octet-stream",
+      "Cache-Control": "no-store",
+      ...securityHeaders(),
+    });
     res.end(data);
   });
 }
@@ -143,7 +180,22 @@ export function createGateway() {
     if (url.pathname.startsWith("/api/catalog")) {
       const member = pick("catalog");
       if (!member) return send(res, 503, { error: "catalog unavailable" });
-      proxy(req, res, member, "/api/catalog");
+      const movement = /^\/api\/catalog\/items\/[^/]+\/(sale|return)$/.test(url.pathname) && req.method === "POST";
+      if (movement) {
+        const shopper = readShopperId(req);
+        if (!shopper) {
+          send(res, 401, { error: "shop session required" }, { "Set-Cookie": shopperCookie(newShopperId(), req) });
+          return;
+        }
+        if (!stockBudget.takeMove(clientIp(req))) {
+          send(res, 429, { error: "too many stock changes" });
+          return;
+        }
+        proxy(req, res, member, "/api/catalog", { "x-shop-session": shopper });
+        return;
+      }
+      const extra = readShopperId(req) ? {} : { "x-set-shopper": shopperCookie(newShopperId(), req) };
+      proxy(req, res, member, "/api/catalog", extra);
       return;
     }
     if (url.pathname.startsWith("/api/auth")) {

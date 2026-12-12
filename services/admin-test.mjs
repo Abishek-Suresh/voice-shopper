@@ -11,6 +11,7 @@ process.env.JWT_SECRET = "test-secret";
 process.env.ADMIN_USER = "owner";
 process.env.ADMIN_PASSWORD = "aisle-owner";
 process.env.CATALOG_CACHE_MS = "0";
+process.env.BUDGET_PATH = path.join(dir, "budget.json");
 
 const { createCatalogServer } = await import("./catalog/server.js");
 const { createAuthServer } = await import("./auth/server.js");
@@ -20,6 +21,8 @@ function listen(server) {
     server.listen(0, "127.0.0.1", () => resolve(server.address().port));
   });
 }
+
+let shopCookie = "";
 
 function request(port, urlPath, { method = "GET", body, token } = {}) {
   return new Promise((resolve, reject) => {
@@ -31,9 +34,16 @@ function request(port, urlPath, { method = "GET", body, token } = {}) {
       headers: {
         ...(body ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(shopCookie ? { Cookie: shopCookie } : {}),
       },
     }, (res) => {
       const chunks = [];
+      const setCookie = res.headers["set-cookie"];
+      const rows = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
+      for (const row of rows) {
+        const pair = String(row).split(";")[0];
+        if (pair.startsWith("vs-shop=")) shopCookie = pair;
+      }
       res.on("data", (chunk) => chunks.push(chunk));
       res.on("end", () => {
         const raw = Buffer.concat(chunks).toString("utf8");
@@ -148,7 +158,7 @@ assert.equal(replay.status, 200);
 assert.equal(replay.body.stock, 28);
 const tooMuch = await request(gatewayPort, "/api/catalog/items/onion/sale", {
   method: "POST",
-  body: { quantity: 100, lineId: "onion-line-2" },
+  body: { quantity: 29, lineId: "onion-line-2" },
 });
 assert.equal(tooMuch.status, 409);
 assert.equal(tooMuch.body.stock, 28);

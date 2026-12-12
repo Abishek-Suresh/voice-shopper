@@ -237,7 +237,7 @@ function fail(status, message, stock) {
 
 function quantityOf(body) {
   const quantity = roundQty(body?.quantity);
-  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1000) throw fail(400, "quantity required");
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 30) throw fail(400, "quantity required");
   return quantity;
 }
 
@@ -249,15 +249,17 @@ function sellableRow(book, id) {
   return { index, item };
 }
 
-export function sellItem(id, quantity, lineId) {
+export function sellItem(id, quantity, lineId, sessionId = "") {
   const qty = quantityOf({ quantity });
   const key = String(lineId || "");
+  const shopper = String(sessionId || "");
   let result = null;
   withBook((book) => {
     const { index, item } = sellableRow(book, id);
     if (key) {
       const existing = book.sales.find((sale) => sale.lineId === key);
       if (existing) {
+        if (existing.sessionId && existing.sessionId !== shopper) throw fail(403, "sale required");
         result = { id: item.id, stock: Number(item.stock), quantity: existing.quantity, saleId: existing.id };
         return book;
       }
@@ -266,22 +268,24 @@ export function sellItem(id, quantity, lineId) {
     if (next < 0) throw fail(409, "not enough stock", Number(item.stock));
     book.items[index] = { ...item, stock: next };
     const saleId = randomUUID();
-    book.sales.push({ id: saleId, itemId: id, lineId: key, quantity: qty, open: qty, returns: [] });
+    book.sales.push({ id: saleId, itemId: id, lineId: key, quantity: qty, open: qty, returns: [], sessionId: shopper });
     result = { id, stock: next, quantity: qty, saleId };
     return book;
   });
   return result;
 }
 
-export function returnItem(id, quantity, saleId, lineId) {
+export function returnItem(id, quantity, saleId, lineId, sessionId = "") {
   const qty = quantityOf({ quantity });
   const key = String(lineId || "");
+  const shopper = String(sessionId || "");
   if (!saleId || !key) throw fail(400, "sale required");
   let result = null;
   withBook((book) => {
     const { index, item } = sellableRow(book, id);
     const sale = book.sales.find((row) => row.id === saleId && row.itemId === id);
     if (!sale) throw fail(409, "nothing to return", Number(item.stock));
+    if (sale.sessionId && sale.sessionId !== shopper) throw fail(403, "nothing to return", Number(item.stock));
     sale.returns = Array.isArray(sale.returns) ? sale.returns : [];
     if (sale.returns.includes(key)) {
       result = { id: item.id, stock: Number(item.stock), quantity: qty, saleId };
@@ -331,12 +335,22 @@ export function saveShop(body) {
 }
 
 function requireOwner(req, res) {
-  const owner = bearer(req, process.env.JWT_SECRET || "");
-  if (!owner?.sub) {
+  const secret = process.env.JWT_SECRET || "";
+  if (!secret) {
+    send(res, 503, { error: "JWT_SECRET is not set" });
+    return null;
+  }
+  const owner = bearer(req, secret);
+  if (owner?.role !== "owner" || !owner.sub) {
     send(res, 401, { error: "login required" });
     return null;
   }
   return owner;
+}
+
+function shopSession(req) {
+  const value = String(req.headers["x-shop-session"] || "");
+  return /^[a-f0-9]{32}$/.test(value) ? value : "";
 }
 
 export function createCatalogServer() {
@@ -380,12 +394,17 @@ export function createCatalogServer() {
     }
     const movement = url.pathname.match(/^\/items\/([^/]+)\/(sale|return)$/);
     if (movement && req.method === "POST") {
+      const shopper = shopSession(req);
+      if (!shopper) {
+        send(res, 401, { error: "shop session required" });
+        return;
+      }
       const id = decodeURIComponent(movement[1]);
       const selling = movement[2] === "sale";
       readBody(req).then((body) => {
         const saved = selling
-          ? sellItem(id, body.quantity, body.lineId)
-          : returnItem(id, body.quantity, body.saleId, body.lineId);
+          ? sellItem(id, body.quantity, body.lineId, shopper)
+          : returnItem(id, body.quantity, body.saleId, body.lineId, shopper);
         send(res, 200, saved);
       }).catch((error) => send(res, error.status || 400, {
         error: error.message || "bad request",

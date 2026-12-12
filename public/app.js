@@ -1,5 +1,5 @@
-import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, hearTone, scoreResult, shortageReply, noteIfFinished, unrecordedReply } from "./resolve.js";
-import { applyLearned, learnedPhrase, noteLearned, parseAssist } from "./learned.js";
+import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, hearTone, scoreResult, catalogCanAnswer, shortageReply, noteIfFinished, unrecordedReply } from "./resolve.js";
+import { applyLearned, learnedPhrase, learnedSnapshot, noteLearned, parseAssist } from "./learned.js";
 import { catalog, replaceCatalog, setStock } from "./catalog.js";
 import { qrSvg } from "./qr.js";
 import { MAP_H, MAP_W, entrancePoint, renderFloor, routePath, routeTo } from "./route.js";
@@ -7,6 +7,7 @@ import { STEP_PX, createStepCounter, pathLength, poseAt } from "./walk.js";
 import autoAnimate from "./vendor/auto-animate.js";
 
 const SESSION_KEY = "voice-shopper-session";
+const LEARNED_KEY = "voice-shopper-learned";
 
 function loadSession() {
   const session = createSession();
@@ -1171,11 +1172,14 @@ function applyStock(id, stock) {
 }
 
 async function postMovement(id, kind, body) {
-  const response = await fetch(`/api/catalog/items/${encodeURIComponent(id)}/${kind}`, {
+  const attempt = () => fetch(`/api/catalog/items/${encodeURIComponent(id)}/${kind}`, {
     method: "POST",
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  let response = await attempt();
+  if (response.status === 401) response = await attempt();
   const payload = await response.json().catch(() => ({}));
   return { response, payload };
 }
@@ -1339,14 +1343,24 @@ async function handleTranscript(transcript, alternatives = []) {
     let interpreted = text;
     let result = null;
 
-    step.textContent = "Thinking…";
-    const assist = await askGrok(text, stage);
+    const localTry = resolveUtterance(text, session);
+    const localScore = scoreResult(localTry, stage);
+    const skipAssist = catalogCanAnswer(localTry, localScore);
+    restoreSession(before);
+    lockShopperLanguage(text, alternatives);
+
+    let assist = null;
+    if (!skipAssist) {
+      step.textContent = "Thinking…";
+      assist = await askGrok(text, stage);
+    }
     if (assist?.text) {
       const parsed = parseAssist(assist.text);
       if (["polite", "urgent", "frustrated"].includes(parsed.tone) && ["plain", "brief"].includes(session.tone)) {
         session.tone = parsed.tone;
       }
       noteLearned(text, parsed.command);
+      try { sessionStorage.setItem(LEARNED_KEY, JSON.stringify(learnedSnapshot())); } catch { /* this tab still keeps the phrase in memory */ }
       const rawAssist = parsed.command;
       const classified = /^(missing:\s*.+|not an item)$/i.test(rawAssist);
       const assisted = classified ? rawAssist : (normalizeUtterance(rawAssist, stage) || rawAssist);
@@ -1512,8 +1526,12 @@ async function loadStatus() {
     razorpayReady = Boolean(status.razorpay);
     razorpayLive = Boolean(status.razorpayLive);
     if (session.bill.length) renderBill();
-    const learned = await fetch("/api/learned");
-    if (learned.ok) applyLearned(await learned.json());
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(LEARNED_KEY) || "null");
+      if (saved) applyLearned(saved);
+    } catch {
+      /* a bad saved phrase book does not block the shop */
+    }
     cloud.textContent = status.message
       || (wisprReady
         ? (grokReady ? "Wispr + Grok ready" : "Wispr Flow ready")

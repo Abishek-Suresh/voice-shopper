@@ -18,7 +18,7 @@ This is the design the running app follows. The catalog is the only source of ai
 
 **One set of facts.** Every place, price, stock line, and bill total is read from a catalog row. Gemini and Grok are asked to return one short command. The client runs that command through `resolveUtterance` and keeps it when the shop understands it.
 
-**Every spoken turn asks Gemini first** when a key is set. If that command resolves to a shop reply, it is the reply. Browse, find, stock, quantity, and bill still work with an empty `.env`. If Gemini fails, Grok is tried. If both fail, the model returns nothing the shop can run, or the budget is spent, the local answer stands.
+**A turn the catalog already understands does not call Gemini.** A messy or unknown line still asks Gemini first when a key is set. If that command resolves to a shop reply, it is the reply. Browse, find, stock, quantity, and bill still work with an empty `.env`. If Gemini fails, Grok is tried. If both fail, the model returns nothing the shop can run, or the budget is spent, the local answer stands.
 
 **A bill line needs a yes, and that yes is the sale.** Naming an item asks for a quantity, then asks for confirmation. Out-of-stock items get no aisle, no quantity, and no bill line. A quantity larger than the stock on hand is refused, and the shopper is told what is left. Saying yes posts one sale for that line. The catalog file lock subtracts the kilograms or the packs. A second browser that asks for the same last unit is refused. Saying yes again after the line is added does not add it a second time. Removing the line, or clearing the bill before payment, posts a return against that same sale. A sale the server refused is dropped and is not returned later.
 
@@ -28,7 +28,7 @@ This is the design the running app follows. The catalog is the only source of ai
 
 **One floor, on every screen.** Produce and Dairy sit across the top. Sections A–H run underneath, then four checkouts and a left and a right entrance. Each in-stock catalog item has its own bay on that plan. The route stays in the gaps between sections. The arrow follows steps from the phone, or a short replay when the device has no motion. A phone slides this same plan sideways. The sections are not stacked into a second map. “I’m at staples” moves the start to that section. “Start from the entrance” puts it back at the door. Out of stock draws no route. The spoken place is still the catalog row, not a guess from the drawing. Category names on the cards are signs. They are not extra products.
 
-**Keys stay on the server.** The browser receives `/api/status`, which says whether assist is ready and how much of today's budget is used. It never receives `GEMINI_API_KEY` or `XAI_API_KEY`.
+**Keys stay on the server.** The browser receives `/api/status`, which says whether assist is ready. It never receives `GEMINI_API_KEY`, `XAI_API_KEY`, or the remaining budget.
 
 **A flood cannot drain the keys.** The counts are saved in `data/budget.json` on this server, so a restart keeps the same day. They still reset at UTC midnight. One running server owns the file.
 
@@ -39,8 +39,9 @@ This is the design the running app follows. The catalog is the only source of ai
 | Gemini calls, whole app, one day | 16 | Skip Gemini, try Grok |
 | Grok calls, whole app, one day | 40 | Local catalog |
 | Neural speech clips, one address, 10 minutes | 40 | Browser voice |
+| Neural speech clips, one address, one day | 200 | Browser voice |
 
-`/api/status` includes `budget.gemini.used`, `budget.gemini.cap`, and the same pair for Grok. The server logs a line when a cap is hit.
+The server logs a line when a cap is hit. A sale or a return needs this browser's shop cookie, and one sale can move at most 30 units. A receipt can be returned only by the browser that bought it.
 
 **Speech degrades.** `/api/speak` asks the server for a neural voice. A failure, or a speech-budget refusal, makes the page speak with the browser voice. Shopping does not stop.
 

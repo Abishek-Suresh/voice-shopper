@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { checkPassword, hashPassword } from "../lib/password.js";
 import { readJson, writeJson } from "../lib/json-store.js";
 import { bearer, signToken } from "../lib/jwt.js";
+import { securityHeaders } from "../../guard.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "../..");
@@ -29,14 +30,27 @@ function owners() {
 }
 
 function send(res, status, body) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...securityHeaders(),
+  });
   res.end(JSON.stringify(body));
 }
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on("data", (chunk) => chunks.push(chunk));
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > 4096) {
+        reject(new Error("too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on("end", () => {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
@@ -57,6 +71,10 @@ export function handleAuth(req, res, pathname) {
         return;
       }
       const owner = owners().find((row) => row.username === String(body.username || ""));
+      if (process.env.RAILWAY_ENVIRONMENT && String(body.password || "") === "owner") {
+        send(res, 401, { error: "wrong username or password" });
+        return;
+      }
       if (!owner || !checkPassword(body.password, owner.passwordHash)) {
         send(res, 401, { error: "wrong username or password" });
         return;
