@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { catalog as seed } from "../../public/catalog.js";
 import { bearer } from "../lib/jwt.js";
 import { readJson, writeJson } from "../lib/json-store.js";
+import { readBook as readPgBook, usingDatabase, writeBook as writePgBook } from "../lib/pg-store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "../..");
@@ -66,7 +67,7 @@ function writeBook(book) {
   remember(book.items);
 }
 
-function withBook(change) {
+function fileWithBook(change) {
   const file = catalogFile();
   const lock = `${file}.lock`;
   const started = Date.now();
@@ -94,6 +95,23 @@ function withBook(change) {
     fs.closeSync(fd);
     fs.unlinkSync(lock);
   }
+}
+
+async function withBook(change) {
+  if (!usingDatabase()) return fileWithBook(change);
+  const saved = await readPgBook();
+  const book = saved || {
+    items: seed.map((item) => ({ ...item })),
+    sales: [],
+    shop: shopRecord(null),
+  };
+  const next = change(book);
+  const closed = next.sales.filter((sale) => sale.open <= 0).slice(-200);
+  const open = next.sales.filter((sale) => sale.open > 0);
+  next.sales = [...open, ...closed];
+  next.shop = shopRecord(next.shop);
+  await writePgBook(next);
+  return next;
 }
 
 function send(res, status, body) {
@@ -170,13 +188,19 @@ function normalize(body, current) {
   };
 }
 
-export function readCatalog() {
+export async function readCatalog() {
+  if (usingDatabase()) {
+    const saved = await readPgBook();
+    if (saved?.items?.length) return saved.items.map((item) => ({ ...item }));
+    const seeded = await withBook((book) => book);
+    return seeded.items.map((item) => ({ ...item }));
+  }
   return load().map((item) => ({ ...item }));
 }
 
-export function createCatalogItem(body) {
+export async function createCatalogItem(body) {
   const item = normalize(body);
-  withCatalog((items) => {
+  await withCatalog((items) => {
     if (items.some((row) => row.id === item.id)) throw fail(409, "id already exists");
     items.push(item);
     return items;
@@ -184,9 +208,9 @@ export function createCatalogItem(body) {
   return item;
 }
 
-export function updateCatalogItem(id, body) {
+export async function updateCatalogItem(id, body) {
   let saved = null;
-  withCatalog((items) => {
+  await withCatalog((items) => {
     const index = items.findIndex((row) => row.id === id);
     if (index < 0) throw fail(404, "not found");
     items[index] = normalize({ ...body, id: items[index].id }, items[index]);
@@ -196,9 +220,9 @@ export function updateCatalogItem(id, body) {
   return saved;
 }
 
-export function deleteCatalogItem(id) {
+export async function deleteCatalogItem(id) {
   let removed = null;
-  withCatalog((items) => {
+  await withCatalog((items) => {
     if (!items.some((row) => row.id === id)) throw fail(404, "not found");
     const drop = new Set([id]);
     let grew = true;
@@ -217,11 +241,12 @@ export function deleteCatalogItem(id) {
   return { deleted: id, removed };
 }
 
-function withCatalog(change) {
-  return withBook((book) => {
-    book.items = change(book.items);
-    return book;
-  }).items;
+async function withCatalog(change) {
+  const book = await withBook((current) => {
+    current.items = change(current.items);
+    return current;
+  });
+  return book.items;
 }
 
 function roundQty(value) {
@@ -249,12 +274,12 @@ function sellableRow(book, id) {
   return { index, item };
 }
 
-export function sellItem(id, quantity, lineId, sessionId = "") {
+export async function sellItem(id, quantity, lineId, sessionId = "") {
   const qty = quantityOf({ quantity });
   const key = String(lineId || "");
   const shopper = String(sessionId || "");
   let result = null;
-  withBook((book) => {
+  await withBook((book) => {
     const { index, item } = sellableRow(book, id);
     if (key) {
       const existing = book.sales.find((sale) => sale.lineId === key);
@@ -275,13 +300,13 @@ export function sellItem(id, quantity, lineId, sessionId = "") {
   return result;
 }
 
-export function returnItem(id, quantity, saleId, lineId, sessionId = "") {
+export async function returnItem(id, quantity, saleId, lineId, sessionId = "") {
   const qty = quantityOf({ quantity });
   const key = String(lineId || "");
   const shopper = String(sessionId || "");
   if (!saleId || !key) throw fail(400, "sale required");
   let result = null;
-  withBook((book) => {
+  await withBook((book) => {
     const { index, item } = sellableRow(book, id);
     const sale = book.sales.find((row) => row.id === saleId && row.itemId === id);
     if (!sale) throw fail(409, "nothing to return", Number(item.stock));
@@ -311,8 +336,8 @@ function shopRecord(value) {
   };
 }
 
-export function readShop() {
-  const saved = shopRecord(readBook().shop);
+export async function readShop() {
+  const saved = shopRecord(usingDatabase() ? (await readPgBook())?.shop : readBook().shop);
   if (saved.upiId) return saved;
   const upiId = String(process.env.SHOP_UPI_ID || "").trim();
   if (!upiId || !UPI_ID.test(upiId)) return saved;
@@ -322,11 +347,11 @@ export function readShop() {
   };
 }
 
-export function saveShop(body) {
+export async function saveShop(body) {
   const shop = shopRecord(body);
   if (shop.upiId && !UPI_ID.test(shop.upiId)) throw fail(400, "UPI ID should look like shop@bank");
   let saved = null;
-  withBook((book) => {
+  await withBook((book) => {
     book.shop = shop;
     saved = shopRecord(book.shop);
     return book;
@@ -357,38 +382,40 @@ export function createCatalogServer() {
   return http.createServer((req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
     if (url.pathname === "/health") {
-      send(res, 200, { ok: true, role: "catalog", instance });
+      send(res, 200, { ok: true, role: "catalog", instance, store: usingDatabase() ? "postgres" : "file" });
       return;
     }
     if (url.pathname === "/shop" && req.method === "GET") {
-      send(res, 200, readShop());
+      readShop().then((shop) => send(res, 200, shop)).catch((error) => send(res, 500, { error: error.message }));
       return;
     }
     if (url.pathname === "/shop" && req.method === "PUT") {
       if (!requireOwner(req, res)) return;
-      readBody(req).then((body) => send(res, 200, saveShop(body)))
+      readBody(req).then((body) => saveShop(body)).then((shop) => send(res, 200, shop))
         .catch((error) => send(res, error.status || 400, { error: error.message || "bad request" }));
       return;
     }
     if (url.pathname === "/items" && req.method === "GET") {
-      send(res, 200, { items: load(), instance });
+      readCatalog().then((items) => send(res, 200, { items, instance })).catch((error) => send(res, 500, { error: error.message }));
       return;
     }
     const one = url.pathname.match(/^\/items\/([^/]+)$/);
     if (one && req.method === "GET") {
-      const item = load().find((row) => row.id === decodeURIComponent(one[1]));
-      send(res, item ? 200 : 404, item || { error: "not found" });
+      readCatalog().then((items) => {
+        const item = items.find((row) => row.id === decodeURIComponent(one[1]));
+        send(res, item ? 200 : 404, item || { error: "not found" });
+      }).catch((error) => send(res, 500, { error: error.message }));
       return;
     }
     if (url.pathname === "/items" && req.method === "POST") {
       if (!requireOwner(req, res)) return;
-      readBody(req).then((body) => send(res, 201, createCatalogItem(body)))
+      readBody(req).then((body) => createCatalogItem(body)).then((item) => send(res, 201, item))
         .catch((error) => send(res, error.status || 400, { error: error.message || "bad request" }));
       return;
     }
     if (one && (req.method === "PUT" || req.method === "PATCH")) {
       if (!requireOwner(req, res)) return;
-      readBody(req).then((body) => send(res, 200, updateCatalogItem(decodeURIComponent(one[1]), body)))
+      readBody(req).then((body) => updateCatalogItem(decodeURIComponent(one[1]), body)).then((item) => send(res, 200, item))
         .catch((error) => send(res, error.status || 400, { error: error.message || "bad request" }));
       return;
     }
@@ -401,10 +428,10 @@ export function createCatalogServer() {
       }
       const id = decodeURIComponent(movement[1]);
       const selling = movement[2] === "sale";
-      readBody(req).then((body) => {
+      readBody(req).then(async (body) => {
         const saved = selling
-          ? sellItem(id, body.quantity, body.lineId, shopper)
-          : returnItem(id, body.quantity, body.saleId, body.lineId, shopper);
+          ? await sellItem(id, body.quantity, body.lineId, shopper)
+          : await returnItem(id, body.quantity, body.saleId, body.lineId, shopper);
         send(res, 200, saved);
       }).catch((error) => send(res, error.status || 400, {
         error: error.message || "bad request",
@@ -414,11 +441,9 @@ export function createCatalogServer() {
     }
     if (one && req.method === "DELETE") {
       if (!requireOwner(req, res)) return;
-      try {
-        send(res, 200, deleteCatalogItem(decodeURIComponent(one[1])));
-      } catch (error) {
-        send(res, error.status || 500, { error: error.message || "bad request" });
-      }
+      deleteCatalogItem(decodeURIComponent(one[1]))
+        .then((removed) => send(res, 200, removed))
+        .catch((error) => send(res, error.status || 500, { error: error.message || "bad request" }));
       return;
     }
     send(res, 404, { error: "not found" });

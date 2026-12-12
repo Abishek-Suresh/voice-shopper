@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkPassword, hashPassword } from "../lib/password.js";
 import { readJson, writeJson } from "../lib/json-store.js";
+import { readOwners, usingDatabase, writeOwners } from "../lib/pg-store.js";
 import { bearer, signToken } from "../lib/jwt.js";
 import { securityHeaders } from "../../guard.js";
 
@@ -18,7 +19,17 @@ function jwtSecret() {
   return process.env.JWT_SECRET || "";
 }
 
-function owners() {
+async function owners() {
+  if (usingDatabase()) {
+    const saved = await readOwners();
+    if (saved.length) return saved;
+    const username = process.env.ADMIN_USER || "owner";
+    const password = process.env.ADMIN_PASSWORD || "";
+    if (!password) return [];
+    const created = [{ username, passwordHash: hashPassword(password), role: "owner" }];
+    await writeOwners(created);
+    return created;
+  }
   const saved = readJson(ownersFile(), null);
   if (Array.isArray(saved?.owners) && saved.owners.length) return saved.owners;
   const username = process.env.ADMIN_USER || "owner";
@@ -64,13 +75,13 @@ function readBody(req) {
 
 export function handleAuth(req, res, pathname) {
   if (pathname === "/login" && req.method === "POST") {
-    readBody(req).then((body) => {
+    readBody(req).then(async (body) => {
       const secret = jwtSecret();
       if (!secret) {
         send(res, 503, { error: "JWT_SECRET is not set" });
         return;
       }
-      const owner = owners().find((row) => row.username === String(body.username || ""));
+      const owner = (await owners()).find((row) => row.username === String(body.username || ""));
       if (process.env.RAILWAY_ENVIRONMENT && String(body.password || "") === "owner") {
         send(res, 401, { error: "wrong username or password" });
         return;
@@ -100,7 +111,7 @@ export function createAuthServer() {
   return http.createServer((req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
     if (url.pathname === "/health") {
-      send(res, 200, { ok: true, role: "auth", instance });
+      send(res, 200, { ok: true, role: "auth", instance, store: usingDatabase() ? "postgres" : "file" });
       return;
     }
     handleAuth(req, res, url.pathname);

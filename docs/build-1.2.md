@@ -21,4 +21,4 @@ A brand is a child of the category a shopper would have said. Pepsi, Coca-Cola, 
 
 Rice, dal, sugar, atta, produce, and most dairy rows stay the product itself.
 
-`node server.js` is still the kiosk. The catalog is still the only aisle, price, and stock.
+`node server.js` is still the kiosk. The catalog is still the only aisle, price, and stock. With `DATABASE_URL` set, that catalog lives in Postgres. Without it, the kiosk keeps the JSON files. The page is unchanged.

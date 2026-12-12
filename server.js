@@ -108,7 +108,7 @@ const budget = createBudget({
   speechBurst: Number(process.env.SPEAK_IP_BURST || 40),
 }, () => Date.now(), process.env.BUDGET_PATH || path.join(__dirname, "data", "budget.json"));
 
-function understandSystemPrompt(stageHint, language, situation) {
+async function understandSystemPrompt(stageHint, language, situation) {
   return [
     "You are the ear of Voice Shopper, a voice kiosk inside one supermarket.",
     "The shopper may speak Tamil, Hindi, English, Malayalam, Telugu, or Kannada. ASR often mangles that into English. Recover the grocery they meant.",
@@ -141,7 +141,7 @@ function understandSystemPrompt(stageHint, language, situation) {
     `Last assistant ask: ${situation}`,
     "",
     "Catalog. Each line is id, name, place, price, stock, and other names the shopper may use:",
-    catalogBrief(),
+    await catalogBrief(),
   ].join("\n");
 }
 
@@ -169,9 +169,9 @@ function cleanUnderstandLine(raw) {
     .slice(0, 100);
 }
 
-function liveCatalog() {
+async function liveCatalog() {
   try {
-    const rows = readCatalog();
+    const rows = await readCatalog();
     if (Array.isArray(rows) && rows.length) return rows;
   } catch {
     /* the seed catalog still describes the shop */
@@ -179,8 +179,8 @@ function liveCatalog() {
   return catalog;
 }
 
-function catalogBrief() {
-  return liveCatalog().map((item) => {
+async function catalogBrief() {
+  return (await liveCatalog()).map((item) => {
     const sold = item.price != null;
     const place = [item.section, item.aisle ? `aisle ${item.aisle}` : "", item.side, item.position]
       .filter(Boolean)
@@ -266,7 +266,7 @@ async function understandWithGemini(heard, stageHint, language, situation) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: understandSystemPrompt(stageHint, language, situation) }] },
+      systemInstruction: { parts: [{ text: await understandSystemPrompt(stageHint, language, situation) }] },
       contents: [{ role: "user", parts: [{ text: heard }] }],
       generationConfig: {
         temperature: 0,
@@ -303,7 +303,7 @@ async function understandWithGrok(heard, stageHint, language, situation) {
       max_tokens: 48,
       reasoning_effort: "low",
       messages: [
-        { role: "system", content: understandSystemPrompt(stageHint, language, situation) },
+        { role: "system", content: await understandSystemPrompt(stageHint, language, situation) },
         { role: "user", content: heard },
       ],
     }),
@@ -487,9 +487,9 @@ function payError(status, message) {
   return error;
 }
 
-function billPaise(lines) {
+async function billPaise(lines) {
   if (!Array.isArray(lines) || !lines.length || lines.length > 40) throw payError(400, "bill required");
-  const items = readCatalog();
+  const items = await readCatalog();
   let paise = 0;
   const summary = [];
   for (const line of lines) {
@@ -518,7 +518,7 @@ function rememberOrder(orderId, paise) {
 }
 
 async function createRazorpayOrder(lines) {
-  const { paise, summary } = billPaise(lines);
+  const { paise, summary } = await billPaise(lines);
   if (!razorpayReady()) throw payError(503, "Razorpay keys are not set");
   const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64");
   const response = await fetch("https://api.razorpay.com/v1/orders", {
@@ -728,7 +728,8 @@ const server = http.createServer((req, res) => {
   }
 
   if (url.pathname === "/api/catalog/shop" && req.method === "GET") {
-    send(res, 200, JSON.stringify(readShop()), "application/json; charset=utf-8", shopperHeaders(req));
+    readShop().then((shop) => send(res, 200, JSON.stringify(shop), "application/json; charset=utf-8", shopperHeaders(req)))
+      .catch((error) => send(res, 500, JSON.stringify({ error: error.message }), "application/json; charset=utf-8"));
     return;
   }
   if (url.pathname === "/api/catalog/shop" && req.method === "PUT") {
@@ -742,7 +743,8 @@ const server = http.createServer((req, res) => {
       return;
     }
     readJson(req)
-      .then((body) => send(res, 200, JSON.stringify(saveShop(body)), "application/json; charset=utf-8"))
+      .then((body) => saveShop(body))
+      .then((shop) => send(res, 200, JSON.stringify(shop), "application/json; charset=utf-8"))
       .catch((error) => send(res, error.status || 400, JSON.stringify({ error: error.message || "bad request" }), "application/json; charset=utf-8"));
     return;
   }
@@ -758,7 +760,8 @@ const server = http.createServer((req, res) => {
   }
 
   if (url.pathname === "/api/catalog/items" && req.method === "GET") {
-    send(res, 200, JSON.stringify({ items: readCatalog() }), "application/json; charset=utf-8", shopperHeaders(req));
+    readCatalog().then((items) => send(res, 200, JSON.stringify({ items }), "application/json; charset=utf-8", shopperHeaders(req)))
+      .catch((error) => send(res, 500, JSON.stringify({ error: error.message }), "application/json; charset=utf-8"));
     return;
   }
 
@@ -775,11 +778,9 @@ const server = http.createServer((req, res) => {
       return;
     }
     if (req.method === "DELETE") {
-      try {
-        send(res, 200, JSON.stringify(deleteCatalogItem(decodeURIComponent(catalogItem[1]))), "application/json; charset=utf-8");
-      } catch (error) {
-        send(res, error.status || 400, JSON.stringify({ error: error.message || "bad request" }), "application/json; charset=utf-8");
-      }
+      deleteCatalogItem(decodeURIComponent(catalogItem[1]))
+        .then((removed) => send(res, 200, JSON.stringify(removed), "application/json; charset=utf-8"))
+        .catch((error) => send(res, error.status || 400, JSON.stringify({ error: error.message || "bad request" }), "application/json; charset=utf-8"));
       return;
     }
     readJson(req)
@@ -824,7 +825,7 @@ const server = http.createServer((req, res) => {
 
   if (url.pathname === "/api/pay/verify" && req.method === "POST") {
     readJson(req)
-      .then((body) => {
+      .then(async (body) => {
         if (!razorpayReady()) throw payError(503, "Razorpay keys are not set");
         const orderId = String(body.orderId || "");
         const paymentId = String(body.paymentId || "");
@@ -832,7 +833,7 @@ const server = http.createServer((req, res) => {
         if (!orderId || !paymentId || !issued || !paymentMatches(orderId, paymentId, body.signature)) {
           throw payError(400, "payment was not verified");
         }
-        if (billPaise(body.lines).paise !== issued.paise) throw payError(409, "the bill changed before payment");
+        if ((await billPaise(body.lines)).paise !== issued.paise) throw payError(409, "the bill changed before payment");
         issuedOrders.delete(orderId);
         return { ok: true, paymentId };
       })

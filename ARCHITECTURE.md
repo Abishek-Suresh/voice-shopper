@@ -33,7 +33,7 @@ Both catalog replicas read and write one file, `data/catalog.json` (or `CATALOG_
 
 Passwords are stored as scrypt hashes. The first login creates the owner from `ADMIN_USER` and `ADMIN_PASSWORD` when the owners file is missing. `JWT_SECRET` must match on every catalog and auth replica.
 
-This file store is the shared data tier for a laptop and for the compose stack. It is still one disk. A later Postgres primary with a replica is the same boundary: the web processes already talk to the catalog service, not to the file.
+This file store is the shared data tier when `DATABASE_URL` is unset, which is how a laptop and the tests run. Set `DATABASE_URL` and the same catalog, sales, shop profile, and owners move into Postgres. Items are indexed by id, parent, section, and aisle. Aliases are indexed so a brand name such as Pepsi resolves to its category row without scanning a JSON file. The shop floor does not change. `docker compose` starts that database. A host without `DATABASE_URL` keeps the JSON files.
 
 ## What is no longer a single process
 

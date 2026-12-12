@@ -1,4 +1,13 @@
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    volumes:
+      - shop-db:/var/lib/postgresql/data
+
   catalog-a:
     build:
       context: .
@@ -11,6 +20,9 @@ services:
       INSTANCE: catalog-a
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
       CATALOG_FILE: /data/catalog.json
+      DATABASE_URL: postgres://shop:shop@db:5432/shop
+    depends_on:
+      - db
 
   catalog-b:
     build:
@@ -24,6 +36,9 @@ services:
       INSTANCE: catalog-b
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
       CATALOG_FILE: /data/catalog.json
+      DATABASE_URL: postgres://shop:shop@db:5432/shop
+    depends_on:
+      - db
 
   auth-a:
     build:
@@ -39,6 +54,9 @@ services:
       ADMIN_USER: ${ADMIN_USER:-owner}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-owner}
       OWNERS_FILE: /data/owners.json
+      DATABASE_URL: postgres://shop:shop@db:5432/shop
+    depends_on:
+      - db
 
   auth-b:
     build:
@@ -54,6 +72,9 @@ services:
       ADMIN_USER: ${ADMIN_USER:-owner}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-owner}
       OWNERS_FILE: /data/owners.json
+      DATABASE_URL: postgres://shop:shop@db:5432/shop
+    depends_on:
+      - db
 
   shopper:
     build: .
@@ -79,3 +100,4 @@ services:
 volumes:
   catalog-data:
   owners-data:
+  shop-db:
