@@ -1,6 +1,6 @@
 # Round 3 build 1.1
 
-Improvements on build 1.0. Git tag `round-3-build-1.1`. Its public address is not listed.
+Improvements on build 1.0. The release tag `round-3-build-1.1` stays at `4cafc15`. The finished line of this build is tag `round-3-build-1.1-end`. Its public address is not listed. Build 1.2 starts after that checkpoint.
 
 ## Improvements from build 1.0
 
@@ -48,3 +48,7 @@ The process split from build 1.0 is unchanged: `node server.js` for the kiosk, o
 The shop asks “Left entrance or right entrance?” once, unless the shopper already names a door. “I’m at staples” moves the start. “Start from the entrance” puts it back at the door. Out of stock still draws no route.
 
 `normalize` on a catalog save stores the category, so a group the owner picks is still there after a refresh. Login still needs `JWT_SECRET`. Until that sign-in, the UPI form and the item list stay hidden.
+
+## End of build 1.1
+
+Tag `round-3-build-1.1-end` is the checkpoint. It includes the larger floor, the 95-product catalog, the pentest limits, and the shop image that copies `guard.js`. The earlier release tag `round-3-build-1.1` is left at `4cafc15` and is not moved. Build 1.2 starts on the next commit after this checkpoint.

@@ -2,7 +2,7 @@
 
 Voice Shopper is a voice kiosk for a supermarket aisle. The shopper speaks. The browser turns that into text. A catalog-only policy engine answers with a place, a stock line, a quantity question, or a bill step. Prices, aisles, and stock are never invented.
 
-This file describes the latest build, Round 3 build 1.1. Each version also has its own note, including how that version is built and what changed:
+This file describes Round 3 build 1.1, closed at tag `round-3-build-1.1-end`. The release tag `round-3-build-1.1` stays at `4cafc15`. Build 1.2 starts after that checkpoint. Each version also has its own note, including how that version is built and what changed:
 
 | Version | Note |
 | --- | --- |
