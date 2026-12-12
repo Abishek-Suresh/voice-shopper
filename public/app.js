@@ -912,25 +912,6 @@ function isPunctuationOnly(text) {
   return !/[0-9A-Za-z\u0B80-\u0BFF\u0900-\u097F\u0D00-\u0D7F\u0C00-\u0C7F\u0C80-\u0CFF]/.test(String(text || ""));
 }
 
-/** Split on sentence ends so full stops get a real pause. Avoid comma-splitting Indic text. */
-function speechChunks(text) {
-  const prepared = prepSpeechText(text);
-  if (!prepared) return [];
-  const parts = prepared
-    .split(/(?<=[.!?।])\s+/)
-    .map((part) => part.trim())
-    .filter((part) => part && !isPunctuationOnly(part));
-  if (parts.length) return parts;
-  // Latin-only long lines may still split on commas; Indic should stay whole.
-  if (!hasIndicScript(prepared)) {
-    return prepared
-      .split(/(?<=[,;:])\s+/)
-      .map((part) => part.trim())
-      .filter((part) => part && !isPunctuationOnly(part));
-  }
-  return [prepared];
-}
-
 function pause(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -985,12 +966,16 @@ function endTurn(generation) {
 function playUrl(url) {
   return new Promise((resolve) => {
     let settled = false;
+    let watch = 0;
+    let started = 0;
     const done = (ok) => {
       if (settled) return;
       settled = true;
       clearTimeout(watch);
+      clearTimeout(started);
       player.onended = null;
       player.onerror = null;
+      player.onplaying = null;
       resolve(ok);
     };
     armToken += 1;
@@ -998,8 +983,12 @@ function playUrl(url) {
     player.volume = 1;
     player.onended = () => done(true);
     player.onerror = () => done(false);
+    watch = setTimeout(() => done(false), 20000);
+    started = setTimeout(() => {
+      if (player.currentTime <= 0) done(false);
+    }, 2500);
+    player.onplaying = () => clearTimeout(started);
     player.src = url;
-    const watch = setTimeout(() => done(player.currentTime > 0), 12000);
     player.play().catch(() => done(false));
   });
 }
@@ -1027,16 +1016,21 @@ function speakBrowserChunk(text, lang) {
     utterance.lang = voice?.lang
       || ({ hi: "hi-IN", ta: "ta-IN", ml: "ml-IN", te: "te-IN", kn: "kn-IN" }[key] || "en-IN");
     if (voice) utterance.voice = voice;
-    utterance.pitch = 1;
-    utterance.rate = key === "en" ? 0.92 : 0.88;
+    utterance.pitch = key === "en" ? 1.02 : 1;
+    utterance.rate = key === "en" ? 1 : 0.94;
     let settled = false;
     const done = () => {
       if (settled) return;
       settled = true;
+      clearInterval(keepAlive);
       clearTimeout(watch);
       resolve();
     };
-    const watch = setTimeout(done, Math.min(14000, Math.max(2500, text.length * 95)));
+    // Chrome pauses SpeechSynthesis after a few seconds until resume() is called.
+    const keepAlive = setInterval(() => {
+      if (synth.speaking) synth.resume();
+    }, 4000);
+    const watch = setTimeout(done, Math.min(20000, Math.max(4000, text.length * 80)));
     utterance.onend = done;
     utterance.onerror = done;
     synth.speak(utterance);
@@ -1056,14 +1050,7 @@ async function speakBrowser(text, lang, onDone) {
     onDone();
     return;
   }
-  const chunks = speechChunks(text);
-  for (let i = 0; i < chunks.length; i += 1) {
-    await speakBrowserChunk(chunks[i], lang);
-    if (i < chunks.length - 1) {
-      const end = chunks[i].slice(-1);
-      await pause(/[.!?।]/.test(end) ? 420 : 220);
-    }
-  }
+  await speakBrowserChunk(prepSpeechText(text), lang);
   onDone();
 }
 
@@ -1104,21 +1091,17 @@ function speak(say, en, lang) {
     : [{ text: regional, lang, englishFallback: english }]
       .concat(english && english !== regional ? [{ text: english, lang: "en" }] : []);
   const run = async () => {
-    // Prefer neural (more human). Expand each line into sentence chunks for full-stop pauses.
+    // One clip per line. The neural voice already pauses at periods; extra clips leave gaps.
     const jobs = [];
     for (const line of lines) {
-      const chunks = speechChunks(line.text);
-      const pieces = chunks.length ? chunks : [line.text];
-      for (const piece of pieces) {
-        if (isPunctuationOnly(piece)) continue;
-        jobs.push({
-          text: piece,
-          lang: line.lang,
-          englishFallback: line.englishFallback || "",
-          pauseAfter: /[.!?।]/.test(piece.slice(-1)) ? 450 : 240,
-        });
-      }
-      if (jobs.length) jobs[jobs.length - 1].pauseAfter = Math.max(jobs[jobs.length - 1].pauseAfter, 500);
+      const text = prepSpeechText(line.text);
+      if (!text || isPunctuationOnly(text)) continue;
+      jobs.push({
+        text,
+        lang: line.lang,
+        englishFallback: line.englishFallback || "",
+        pauseAfter: 180,
+      });
     }
     const clips = await Promise.all(jobs.map(async (job) => {
       const key = voiceKey(job.lang);

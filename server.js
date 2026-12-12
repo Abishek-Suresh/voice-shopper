@@ -414,7 +414,7 @@ function synthesizeOnce(text, voice) {
   const script = [
     "import asyncio, edge_tts, sys",
     "async def main():",
-    "    await edge_tts.Communicate(sys.argv[1], sys.argv[2], rate='-8%', pitch='+0Hz').save(sys.argv[3])",
+    "    await edge_tts.Communicate(sys.argv[1], sys.argv[2], rate='+0%', pitch='+2Hz').save(sys.argv[3])",
     "asyncio.run(main())",
   ].join("\n");
   return new Promise((resolve, reject) => {

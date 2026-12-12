@@ -44,6 +44,10 @@ export function languageOf(text) {
     return "kn";
   }
   // Romanized Tamil cues — include enna/irukku/shop la (ASR never writes Tamil script).
+  // "enakku pepsi vangnum" is still Tamil when ASR drops a letter from vaanganum.
+  if (/\b(enakku|enaku|ennakku|ennaku|yenakku|enakum|unakku|vangnum|vaangum|vaangunga|vangunga|kudunga|kodunga)\b/.test(value)) {
+    return "ta";
+  }
   if (/\b(paal|pal|pall|paul|pool|pearl|parle|pol|pappaali|papaali|pappali|papali|thakkali|thakali|vengayam|arisi|vazhai|vaazhai|vazhaipazham|vaazhaipazham|naan|nerama|romba|roman|thedikittu|kedaiika|maatingithu|serkavum|serthudunga|serthunga|serthu|vidunga|venda|vendam|illa|illai|aam|ama|rendu|onnu|moonu|arai|billil|pannunga|podunga|enn|enna|ethu|evlo|iruku|irukku|irukka|irukarthu|venum|venu|vaanganum|vanganum|wanganum|wantanum|vaanga|vanga|kadai|kadaiyil|kadaila)\b/.test(value)
     || /\b(shop|store|kadai)\s*la\b/.test(value)
     || /\benna\s+enna\b/.test(value)) {
