@@ -150,7 +150,9 @@ Tomato and milk are asked as the parent first; the assistant then asks which var
 | Owner desk | The floor is the whole shop. | `/admin/` edits the live catalog and the shop UPI ID. |
 | Understanding | The local catalog answers. Gemini or Grok is optional for a free-form line. | Gemini hears every turn first. A grocery this shop does not stock is named as not present. A reply Gemini accepts is remembered for when the model is offline. |
 
-The Round 3 address serves `main`, so it includes the walking floor that followed tag `round-3-build-1.0`. Round 2 does not pick up those pushes.
+**Build 1.1** is the walking floor on its own address: https://voice-shopper-1-1-production.up.railway.app
+
+That shop is one eight-section plan, a route through the gaps, and the same plan on a phone. It does not replace Round 2 or the build 1.0 address.
 
 ## Example conversation path
 
@@ -207,7 +209,8 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 
 Hosted on [Railway](https://railway.app) from the GitHub repo [`Abishek-Suresh/voice-shopper`](https://github.com/Abishek-Suresh/voice-shopper).
 
-- **Official shop (Round 3):** https://voice-shopper-next-production.up.railway.app — follows `main`
+- **Official shop (Round 3 build 1.0):** https://voice-shopper-next-production.up.railway.app
+- **Build 1.1:** https://voice-shopper-1-1-production.up.railway.app — the eight-aisle walking floor
 - **Round 2:** https://voice-shopper-production.up.railway.app — pinned to tag `round-2`
 - **Runtime:** Docker (`Dockerfile`) or Node (`node server.js`)
 - **Port:** `3000` (set `PORT=3000` and point public networking at the same port)

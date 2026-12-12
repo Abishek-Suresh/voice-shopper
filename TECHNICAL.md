@@ -110,15 +110,16 @@ nginx in `nginx.conf` is the same split: `catalog` and `auth` upstreams with `ma
 
 ## Deploy
 
-Two Railway services share the GitHub repo `Abishek-Suresh/voice-shopper`.
+Three Railway services share the GitHub repo `Abishek-Suresh/voice-shopper`.
 
 | Link | Service | What it runs |
 | --- | --- | --- |
 | https://voice-shopper-production.up.railway.app | `voice-shopper` | Pinned to git tag `round-2`, commit `8261499`. Pushes to `main` do not deploy here. |
-| https://voice-shopper-next-production.up.railway.app | `voice-shopper-next` | Official Round 3 shop. Follows `main`. Release `round-3-build-1.0` is commit `9bfbf24`; this address also includes the walking floor on later `main`. |
+| https://voice-shopper-next-production.up.railway.app | `voice-shopper-next` | Official Round 3 build 1.0. Release tag `round-3-build-1.0` is commit `9bfbf24`. |
+| https://voice-shopper-1-1-production.up.railway.app | `voice-shopper-1-1` | Build 1.1. The eight-aisle floor and the walking route. |
 
 `Dockerfile` is the kiosk image: Node 22, Python, and `edge-tts`, then `node server.js` on port 3000. It also copies the catalog service so sale, return, and the shop UPI run in that one process. `Dockerfile.service` is the slim catalog and auth image. It does not install speech.
 
 `Dockerfile` copies `budget.js` next to `server.js`. The shopper process imports that file on startup. Local `node server.js` and `npm run stack` run from the repo root, where the same file already sits.
 
-Round 3 build 1.0 is the official release, tag `round-3-build-1.0` at `9bfbf24`. Its shop is https://voice-shopper-next-production.up.railway.app and follows `main`, including the eight-aisle floor. Round 2 stays at https://voice-shopper-production.up.railway.app on `8261499`.
+Round 3 build 1.0 is the official release, tag `round-3-build-1.0` at `9bfbf24`, shop https://voice-shopper-next-production.up.railway.app. Build 1.1 is the walking floor at https://voice-shopper-1-1-production.up.railway.app. Round 2 stays at https://voice-shopper-production.up.railway.app on `8261499`.
