@@ -109,7 +109,8 @@ export function hear(text) {
     .replace(/\bkele\b/g, "kela")
     .replace(/\b(breads?)\b/g, "bread")
     // en-IN ASR turns Tamil "paal" into Paul / pool / pearl / pall.
-    .replace(/\b(paul|pool|pearl|parle|pall|pol|fall|pull)\b/g, "paal")
+    .replace(/\b(paul|pool|pearl|pall|pol|fall|pull)\b/g, "paal")
+    .replace(/\bparle\b(?!\s*g\b)(?!\s*-g\b)(?!\s+biscuit\b)/g, "paal")
     .replace(/\b(paal|pal|milk|doodh)\s*packets?\b/g, "paal")
     .replace(/\bpackets?\s*(of\s*)?(paal|pal|milk|doodh)\b/g, "paal")
     // Tamil "vaanganum / venum" shopping verbs — keep as cues, not product names.
@@ -379,6 +380,8 @@ const spokenName = {
   banana: { ta: "வாழைப்பழம்", hi: "केला", ml: "വാഴപ്പഴം", te: "అరటిపండు", kn: "ಬಾಳೆಹಣ್ಣು" },
   rice: { ta: "அரிசி", hi: "चावल", ml: "അരി", te: "బియ్యం", kn: "ಅಕ್ಕಿ" },
   bread: { ta: "பிரட்", hi: "ब्रेड", ml: "ബ്രെഡ്", te: "బ్రెడ్", kn: "ಬ್ರೆಡ್" },
+  "britannia-bread": { ta: "பிரிடானியா பிரட்", hi: "ब्रिटानिया ब्रेड", ml: "ബ്രിട്ടാനിയ ബ്രെഡ്", te: "బ్రిటానియా బ్రెడ్", kn: "ಬ್ರಿಟಾನಿಯಾ ಬ್ರೆಡ್" },
+  "modern-bread": { ta: "மாடர்ன் பிரட்", hi: "मॉडर्न ब्रेड", ml: "മോഡേൺ ബ്രെഡ്", te: "మాడర్న్ బ్రెడ్", kn: "ಮಾಡರ್ನ್ ಬ್ರೆಡ್" },
   ...floorSpoken,
 };
 
@@ -434,9 +437,18 @@ function departmentName(section) {
   return fifthFloor[section] || section;
 }
 
+function parentName(item) {
+  if (!item.parentId) return "";
+  const parent = catalog.find((row) => row.id === item.parentId);
+  return parent?.name || "";
+}
+
 function placeLine(item, lang) {
   const bay = item.bay ? `bay ${item.bay}` : item.position;
-  const en = `${item.name}. ${departmentName(item.section)}, ${item.aisle}, ${bay}.`;
+  const family = parentName(item);
+  const en = family
+    ? `${item.name}. ${family}. ${departmentName(item.section)}, ${item.aisle}, ${bay}.`
+    : `${item.name}. ${departmentName(item.section)}, ${item.aisle}, ${bay}.`;
   if (!isRegional(lang)) return { say: en, en };
   const name = local(spokenName, item.id, lang);
   const section = local(spokenSection, item.section, lang);

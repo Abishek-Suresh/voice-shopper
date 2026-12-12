@@ -16,6 +16,17 @@ The Legend New Saravana Stores lists the 5th floor as fancy items, branded cosme
 
 A shopper still hears Tamil, Hindi, English, Malayalam, Telugu, and Kannada. An onion is still bay 1. The English line now says Vegetables & fruits. Saying “I’m at staples” still moves the start, and so does “provisions”.
 
-Drinks on aisle C are brands. Tea is Taj Mahal. Coffee asks Bru or Sunrise. Juice asks Maaza, Slice, or Fanta. A cola or a soft drink asks Pepsi or Coca-Cola. Saying the brand walks straight to that bottle. Water stays on the same aisle.
+Vague pack names are now brand shelves, the same pattern as milk and tomato.
+
+| Aisle | Say this | The shop asks or walks to |
+| --- | --- | --- |
+| C drinks | chai, cola, juice, coffee, water | Taj Mahal; Pepsi or Coca-Cola; Maaza, Slice, or Fanta; Bru or Sunrise; Bisleri or Kinley |
+| B packaged | biscuit, cereal, oats, bread | Parle-G or Good Day; Kellogg's corn flakes or Chocos; Quaker or Saffola oats; Britannia or Modern |
+| A groceries | cooking oil, tel | Fortune or Saffola |
+| D snacks | chips, namkeen, cookies | Lay's or Bingo; Haldiram's or Bikaji; Oreo or Monaco |
+| F personal | soap, shampoo, toothpaste, sanitary pad | Lux or Lifebuoy; Clinic Plus or Head & Shoulders; Colgate or Pepsodent; Whisper or Stayfree |
+| G home | detergent, dishwash, floor cleaner, air freshener | Surf Excel or Ariel; Vim or Pril; Lizol or Harpic; Odonil or Ambi Pur |
+
+Saying the brand walks straight to that pack. Rice, dal, sugar, atta, produce, and most dairy rows stay generic on purpose.
 
 `node server.js` is still the kiosk. The catalog is still the only aisle, price, and stock.

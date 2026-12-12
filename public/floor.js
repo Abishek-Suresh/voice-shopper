@@ -4,13 +4,13 @@
 import { floorSpots } from "./catalog-floor.js";
 
 const signs = [
-  { id: "A", name: "Provisions", title: "general groceries", keys: ["provisions", "provision", "general groceries", "general"], rows: ["Rice & Grains", "Pulses & Dal", "Flours & Atta", "Cooking Essentials"] },
-  { id: "B", name: "Eatable Items", title: "eatable items", keys: ["eatable items", "eatables", "food items", "packaged foods", "packaged", "bakery"], rows: ["Snacks & Namkeen", "Breakfast Cereals", "Biscuits & Cookies", "Health Foods"] },
-  { id: "C", name: "Eatable Items", title: "eatable items", keys: ["beverages", "beverage", "drinks"], rows: ["Taj Mahal, Bru, Sunrise", "Maaza, Slice, Fanta", "Pepsi & Coca-Cola", "Water"] },
-  { id: "D", name: "Eatable Items", title: "eatable items", keys: ["snacks", "snack"], rows: ["Chips & Crisps", "Namkeen", "Cookies & Bars", "Sweets"] },
+  { id: "A", name: "Provisions", title: "general groceries", keys: ["provisions", "provision", "general groceries", "general"], rows: ["Rice & Grains", "Pulses & Dal", "Flours & Atta", "Fortune & Saffola oil"] },
+  { id: "B", name: "Eatable Items", title: "eatable items", keys: ["eatable items", "eatables", "food items", "packaged foods", "packaged", "bakery"], rows: ["Parle-G & Good Day", "Kellogg's & Chocos", "Quaker & Saffola oats", "Britannia & Modern bread"] },
+  { id: "C", name: "Eatable Items", title: "eatable items", keys: ["beverages", "beverage", "drinks"], rows: ["Taj Mahal, Bru, Sunrise", "Maaza, Slice, Fanta", "Pepsi, Coke, Red Bull", "Bisleri & Kinley"] },
+  { id: "D", name: "Eatable Items", title: "eatable items", keys: ["snacks", "snack"], rows: ["Lay's & Bingo", "Haldiram's & Bikaji", "Oreo & Monaco", "Sweets"] },
   { id: "E", name: "Provisions", title: "staples", keys: ["staples", "staple"], rows: ["Sugar & Salt", "Atta & Flour", "Spices & Masalas", "Condiments"] },
-  { id: "F", name: "Branded Cosmetics", title: "branded cosmetics", keys: ["branded cosmetics", "cosmetics", "personal care", "personal"], rows: ["Soaps & Body", "Hair Care", "Oral Care", "Feminine Care"] },
-  { id: "G", name: "Fancy Items", title: "fancy items", keys: ["fancy items", "fancy", "home care", "homecare"], rows: ["Laundry Care", "Dishwashing", "Cleaning Sprays", "Air Fresheners"] },
+  { id: "F", name: "Branded Cosmetics", title: "branded cosmetics", keys: ["branded cosmetics", "cosmetics", "personal care", "personal"], rows: ["Lux & Lifebuoy", "Clinic Plus & H&S", "Colgate & Pepsodent", "Whisper & Stayfree"] },
+  { id: "G", name: "Fancy Items", title: "fancy items", keys: ["fancy items", "fancy", "home care", "homecare"], rows: ["Surf Excel & Ariel", "Vim & Pril", "Lizol & Harpic", "Odonil & Ambi Pur"] },
   { id: "H", name: "Fancy Items", title: "fancy items", keys: ["household goods", "household", "fancy items"], rows: ["Kitchenware", "Storage", "Kitchen Tools", "Disposables"] },
 ];
 
@@ -112,7 +112,8 @@ function wideLayout() {
       "aavin-standard": { sectionId: "dairy", x: 640, y: 78, bay: 1 },
       "aavin-toned": { sectionId: "dairy", x: 750, y: 78, bay: 2 },
       "aavin-slim": { sectionId: "dairy", x: 860, y: 78, bay: 3 },
-      bread: { sectionId: "B", x: cardLeft(1) + cardW - 8, y: bayY(4), bay: 4 },
+      "britannia-bread": { sectionId: "B", x: cardLeft(1) + cardW - 8, y: bayY(4), bay: 4 },
+      "modern-bread": { sectionId: "B", x: cardLeft(1) + cardW - 8, y: bayY(4), bay: 4 },
       rice: { sectionId: "E", x: cardLeft(4) + cardW - 8, y: bayY(2), bay: 2 },
       ...placedSpots(cardLeft, cardW, bayY, [122, 32, 420, 88], [552, 32, 392, 88]),
     },

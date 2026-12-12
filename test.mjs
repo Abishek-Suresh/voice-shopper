@@ -67,7 +67,7 @@ const stale = catalog.find((item) => item.id === "onion");
 const held = atLeft();
 held.queue = [stale];
 held.pending = {
-  item: catalog.find((item) => item.id === "bread"),
+  item: catalog.find((item) => item.id === "britannia-bread"),
   stage: "bill",
   amount: 1,
 };
@@ -75,7 +75,7 @@ replaceCatalog(catalog.map((item) => ({ ...item, stock: item.id === "onion" ? 0 
 const skipped = resolveUtterance("yes", held);
 assert.match(skipped.en, /out of stock/i);
 assert.equal(held.bill.some((line) => line.id === "onion"), false);
-replaceCatalog(catalog.map((item) => ({ ...item, stock: item.id === "onion" ? onionStock : item.id === "bread" ? 12 : item.stock })));
+replaceCatalog(catalog.map((item) => ({ ...item, stock: item.id === "onion" ? onionStock : item.id === "britannia-bread" ? 12 : item.stock })));
 
 const gone = resolveUtterance("I do not find papaya anywhere in the store", atLeft());
 assert.match(gone.en, /out of stock/i);
@@ -209,7 +209,9 @@ assert.equal(creamCheese.location.id, "cream-cheese");
 const hindiBread = atLeft();
 const breadReply = resolveUtterance("ब्रेड कहाँ है", hindiBread);
 assert.equal(hindiBread.language, "hi");
-assert.equal(breadReply.location.id, "bread");
+assert.match(breadReply.en, /Britannia|Modern/);
+const modernBread = resolveUtterance("modern bread", atLeft());
+assert.equal(modernBread.location.id, "modern-bread");
 const hindiShop = atLeft();
 const shopList = resolveUtterance("दुकान में क्या क्या चीज़ें हैं", hindiShop);
 assert.ok(shopList.shelf?.length >= 4);
@@ -227,8 +229,9 @@ const toor = resolveUtterance("toor dal", atLeft());
 assert.equal(toor.location.id, "toor-dal");
 assert.match(toor.en, /bay 3/);
 const soap = resolveUtterance("sabun", atLeft());
-assert.equal(soap.location.id, "soap");
-assert.match(soap.en, /\bF\b/);
+assert.match(soap.en, /Lux|Lifebuoy/);
+assert.equal(resolveUtterance("lux", atLeft()).location.id, "lux");
+assert.match(resolveUtterance("lux", atLeft()).en, /\bF\b/);
 
 assert.equal(resolveUtterance("breadfruit", atLeft()).location, null);
 assert.match(resolveUtterance("breadfruit", atLeft()).en, /not present in the shop/i);
@@ -625,6 +628,20 @@ const taj = resolveUtterance("taj mahal", atLeft());
 assert.equal(taj.location.id, "taj-mahal");
 const chai = resolveUtterance("chai", atLeft());
 assert.equal(chai.location.id, "taj-mahal");
+const biscuitAsk = resolveUtterance("biscuit", atLeft());
+assert.match(biscuitAsk.en, /Parle-G/);
+assert.match(biscuitAsk.en, /Good Day/);
+assert.equal(resolveUtterance("parle g", atLeft()).location.id, "parle-g");
+const colgate = resolveUtterance("colgate", atLeft());
+assert.equal(colgate.location.id, "colgate");
+const lays = resolveUtterance("lays", atLeft());
+assert.equal(lays.location.id, "lays");
+const fortune = resolveUtterance("fortune oil", atLeft());
+assert.equal(fortune.location.id, "fortune-oil");
+const surf = resolveUtterance("surf excel", atLeft());
+assert.equal(surf.location.id, "surf-excel");
+const bisleri = resolveUtterance("bisleri", atLeft());
+assert.equal(bisleri.location.id, "bisleri");
 const here = resolveUtterance("I'm at staples", atLeft());
 assert.equal(here.here.name, "staples");
 assert.equal(here.location, null);
