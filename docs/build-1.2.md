@@ -2,31 +2,23 @@
 
 Live shop: https://voice-shopper-1-2-production.up.railway.app
 
-Padi Saravana Stores, 5th floor. Build 1.1 ended at tag `round-3-build-1.1-end`. This build starts after that checkpoint. The same floor plan is still the shop. The drink aisle now names brands instead of Tea, Juice, and Soft drink.
+The shop is still called Voice Shopper. Build 1.1 ended at tag `round-3-build-1.1-end`. This build keeps that floor. Aisle signs are the same as build 1.1: General Groceries, Packaged Foods, Beverages, Snacks, Staples, Personal Care, Home Care, and Household Goods. Fresh Produce and Dairy & Frozen stay across the top. The Soft Drinks row on Beverages is still named Soft Drinks.
 
-The Legend New Saravana Stores lists the 5th floor as fancy items, branded cosmetics, eatable items and food items, provisions, and vegetables and fruits. The same floor plan now uses those names. The bays stay where they were. The drink rows on aisle C are brands, so a later catalog can grow in place.
+A brand is a child of the category a shopper would have said. Pepsi, Coca-Cola, and Red Bull belong to Soft drink, on Beverages, aisle C, bay 2. Saying the brand walks to that bay and the English line names the category: “Pepsi. Soft drink. Beverages, C, bay 2.” Saying “soft drink” or “cola” asks which of those three. The floor sign does not change.
 
-| Sign on the 5th floor | What is already on that bay |
+| Category on the 1.1 sign | Brands under it |
 | --- | --- |
-| Vegetables & fruits | The fresh produce bays |
-| Eatable items | Dairy and frozen, packaged foods, drinks, and snacks |
-| Provisions | General groceries and staples |
-| Branded cosmetics | Personal care |
-| Fancy items | Home care and household goods |
+| Soft Drinks | Pepsi, Coca-Cola, Red Bull |
+| Juices & Drinks | Maaza, Slice, Fanta |
+| Tea & Coffee | Taj Mahal; Bru or Sunrise |
+| Water | Bisleri, Kinley |
+| Biscuits & Cookies | Parle-G, Good Day; Oreo, Monaco |
+| Chips & Crisps | Lay's, Bingo |
+| Namkeen | Haldiram's, Bikaji |
+| Cooking Essentials | Fortune, Saffola |
+| Soaps, hair, oral care | Lux, Lifebuoy; Clinic Plus, Head & Shoulders; Colgate, Pepsodent |
+| Laundry and dishwash | Surf Excel, Ariel; Vim, Pril |
 
-A shopper still hears Tamil, Hindi, English, Malayalam, Telugu, and Kannada. An onion is still bay 1. The English line now says Vegetables & fruits. Saying “I’m at staples” still moves the start, and so does “provisions”.
-
-Vague pack names are now brand shelves, the same pattern as milk and tomato.
-
-| Aisle | Say this | The shop asks or walks to |
-| --- | --- | --- |
-| C drinks | chai, cola, juice, coffee, water, pepsi, coke, redbull | Taj Mahal; Pepsi, Coca-Cola, or Red Bull; Maaza, Slice, or Fanta; Bru or Sunrise; Bisleri or Kinley |
-| B packaged | biscuit, cereal, oats, bread | Parle-G or Good Day; Kellogg's corn flakes or Chocos; Quaker or Saffola oats; Britannia or Modern |
-| A groceries | cooking oil, fortune, saffola | Fortune or Saffola |
-| D snacks | chips, namkeen, cookies | Lay's or Bingo; Haldiram's or Bikaji; Oreo or Monaco |
-| F personal | soap, shampoo, toothpaste, sanitary pad | Lux or Lifebuoy; Clinic Plus or Head & Shoulders; Colgate or Pepsodent; Whisper or Stayfree |
-| G home | detergent, dishwash, floor cleaner, air freshener | Surf Excel or Ariel; Vim or Pril; Lizol or Harpic; Odonil or Ambi Pur |
-
-Saying the brand walks straight to that pack, and the English line names the shelf it belongs to. Pepsi, Coke, and Red Bull are soft drinks on aisle C. Rice, dal, sugar, atta, produce, and most dairy rows stay generic on purpose.
+Rice, dal, sugar, atta, produce, and most dairy rows stay the product itself.
 
 `node server.js` is still the kiosk. The catalog is still the only aisle, price, and stock.
