@@ -2,7 +2,7 @@
 
 Voice Shopper is a voice kiosk for a supermarket aisle. The shopper speaks. The browser turns that into text. A catalog-only policy engine answers with a place, a stock line, a quantity question, or a bill step. Prices, aisles, and stock are never invented.
 
-This file describes the shop through Round 3 build 1.2. Build 1.1 closed at tag `round-3-build-1.1-end`. The release tag `round-3-build-1.1` stays at `4cafc15`. Build 1.2 keeps the build 1.1 aisle names and puts brand packs under those categories. Each version also has its own note, including how that version is built and what changed:
+This file describes the shop through Round 3 build 1.2, release tag `round-3-build-1.2`. Build 1.1 closed at tag `round-3-build-1.1-end`. The release tag `round-3-build-1.1` stays at `4cafc15`. Build 1.2 keeps the build 1.1 aisle names, puts brand packs under those categories, and stores the catalog in Postgres when `DATABASE_URL` is set. Each version also has its own note, including how that version is built and what changed:
 
 | Version | Note |
 | --- | --- |
@@ -139,6 +139,8 @@ The published shops are Round 2, Round 3 build 1.0, and build 1.1. Build 1.1 is 
 | --- | --- | --- |
 | https://voice-shopper-production.up.railway.app | `voice-shopper` | Pinned to git tag `round-2`, commit `8261499`. Pushes to `main` do not deploy here. See [docs/round-2.md](docs/round-2.md). |
 | https://voice-shopper-next-production.up.railway.app | `voice-shopper-next` | Official Round 3 build 1.0. Release tag `round-3-build-1.0` is commit `9bfbf24`. See [docs/build-1.0.md](docs/build-1.0.md). |
+| https://voice-shopper-1-1-production.up.railway.app | `voice-shopper-1-1` | Round 3 build 1.1. See [docs/build-1.1.md](docs/build-1.1.md). |
+| https://voice-shopper-1-2-production.up.railway.app | `voice-shopper-1-2` | Round 3 build 1.2. Release tag `round-3-build-1.2`. See [docs/build-1.2.md](docs/build-1.2.md). |
 
 `Dockerfile` is the kiosk image: Node 22, Python, and `edge-tts`, then `node server.js` on port 3000. It also copies the catalog service so sale, return, and the shop UPI run in that one process. `Dockerfile.service` is the slim catalog and auth image. It does not install speech.
 

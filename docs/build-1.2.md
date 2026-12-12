@@ -1,5 +1,7 @@
 # Round 3 build 1.2
 
+Release tag: `round-3-build-1.2`
+
 Live shop: https://voice-shopper-1-2-production.up.railway.app
 
 The shop is still called Voice Shopper. Build 1.1 ended at tag `round-3-build-1.1-end`. This build keeps that floor. Aisle signs are the same as build 1.1: General Groceries, Packaged Foods, Beverages, Snacks, Staples, Personal Care, Home Care, and Household Goods. Fresh Produce and Dairy & Frozen stay across the top. The Soft Drinks row on Beverages is still named Soft Drinks.

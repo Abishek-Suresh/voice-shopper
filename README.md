@@ -144,7 +144,7 @@ Tomato and milk are asked as the parent first; the assistant then asks which var
 
 ## Versions
 
-Each round has its own note, including how that version is built and what changed from the one before it. Round 3 build 1.0 is the official published shop. Build 1.1 is the larger floor, the bigger catalog, and the polished interface. Its release tag `round-3-build-1.1` stays at `4cafc15`. The finished line is tag `round-3-build-1.1-end`. The shop is https://voice-shopper-1-1-production.up.railway.app/. Build 1.2 starts after that checkpoint. The living technical reference for the latest build is [TECHNICAL.md](TECHNICAL.md). The December pentest and the fixes are in [docs/pentest.md](docs/pentest.md).
+Each round has its own note, including how that version is built and what changed from the one before it. Round 3 build 1.0 is the official published shop. Build 1.1 is the larger floor, the bigger catalog, and the polished interface. Its release tag `round-3-build-1.1` stays at `4cafc15`. The finished line is tag `round-3-build-1.1-end`. The shop is https://voice-shopper-1-1-production.up.railway.app/. Build 1.2 is the released shop after that checkpoint, tag `round-3-build-1.2`, at https://voice-shopper-1-2-production.up.railway.app. The living technical reference for the latest build is [TECHNICAL.md](TECHNICAL.md). The December pentest and the fixes are in [docs/pentest.md](docs/pentest.md).
 
 | | Note |
 | --- | --- |
@@ -213,7 +213,7 @@ Hosted on [Railway](https://railway.app) from the GitHub repo [`Abishek-Suresh/v
 - **Official shop (Round 3 build 1.0):** https://voice-shopper-next-production.up.railway.app — [docs/build-1.0.md](docs/build-1.0.md)
 - **Round 2:** https://voice-shopper-production.up.railway.app — pinned to tag `round-2` — [docs/round-2.md](docs/round-2.md)
 - **Build 1.1:** https://voice-shopper-1-1-production.up.railway.app/ — the larger floor, bigger catalog, and polished interface. Release tag `round-3-build-1.1` stays at `4cafc15`. The finished line is tag `round-3-build-1.1-end`. Notes are in [docs/build-1.1.md](docs/build-1.1.md).
-- **Build 1.2:** https://voice-shopper-1-2-production.up.railway.app — same aisle signs as build 1.1, with brand packs under those categories — [docs/build-1.2.md](docs/build-1.2.md)
+- **Build 1.2:** https://voice-shopper-1-2-production.up.railway.app — release tag `round-3-build-1.2`. Same aisle signs as build 1.1. Brand packs sit under those categories. Postgres is used when `DATABASE_URL` is set. — [docs/build-1.2.md](docs/build-1.2.md)
 - **Runtime:** Docker (`Dockerfile`) or Node (`node server.js`)
 - **Port:** `3000` (set `PORT=3000` and point public networking at the same port)
 - **Secrets:** none required for the shop floor  
