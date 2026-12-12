@@ -123,7 +123,7 @@ Gemini's free tier is 20 requests per day on Gemini 3.8 Flash. The default cap s
 
 The catalog is the only source of truth for this demo store. The assistant never invents an aisle, a price, or a stock count. Every spoken place, out-of-stock reply, bill line, map highlight, and browse summary is read from these rows. `public/catalog.js` is the seed. With `npm run stack`, the catalog service owns the live rows in `data/catalog.json`, and the shop floor refreshes them from `GET /api/catalog/items`. If that service is down, the page keeps the seed.
 
-Each product has Tamil, Hindi, Malayalam, Telugu, Kannada, and English names. Parents such as milk and tomato ask for a variant before a sellable row is chosen. Papaya is kept at stock `0` so judges can demo the finished-stock path. The seed has 95 products. The table is a sample, not the whole shop.
+Each product has Tamil, Hindi, Malayalam, Telugu, Kannada, and English names. Parents such as milk and tomato ask for a variant before a sellable row is chosen. Papaya is kept at stock `0` so judges can demo the finished-stock path. The seed is the whole shop. Aisle C names the drink brands. The table is a sample, not the whole shop.
 
 ### A sample of the catalog
 
@@ -151,6 +151,7 @@ Each round has its own note, including how that version is built and what change
 | Round 2 | [docs/round-2.md](docs/round-2.md) |
 | Round 3 build 1.0 | [docs/build-1.0.md](docs/build-1.0.md) |
 | Round 3 build 1.1 | [docs/build-1.1.md](docs/build-1.1.md) |
+| Round 3 build 1.2 | [docs/build-1.2.md](docs/build-1.2.md) |
 
 ## Example conversation path
 
@@ -159,7 +160,7 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 ### Path A — Tamil item to bill (about 60 seconds)
 
 1. Say: **vengayam**  
-   Expect: onion place in Tamil + English, Fresh produce bay 1, then “how much?”
+   Expect: onion place in Tamil + English, Vegetables & fruits bay 1, then “how much?”
 2. Say: **2 kg**  
    Expect: confirm add to bill (still bilingual).
 3. Say: **billil serthudunga** (or **yes**)  
@@ -172,7 +173,7 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 ### Path B — Hindi item to bill (about 60 seconds)
 
 1. Say: **pyaaz kahan hai**  
-   Expect: onion place in Hindi + English, Fresh produce bay 1, then “kitna?” / how much.
+   Expect: onion place in Hindi + English, Vegetables & fruits bay 1, then “kitna?” / how much.
 2. Say: **do kilo** or **2 kg**  
    Expect: confirm add to bill (still bilingual).
 3. Say: **haan, kripya ise bill mein jod den** (or **han**)  
@@ -197,7 +198,7 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 1. Say: **guava** or **breadfruit**  
    Expect: “not present in the shop.” No aisle, no quantity. “asdf” or “laptop” asks for an item name instead.
 2. Say: **where is the mango** or **aam kahan hai**  
-   Expect: mango, Fresh produce, fruits, bay 4, then how much. **aam** by itself, while a quantity or a bill is waiting, still means yes in Tamil.
+   Expect: mango, Vegetables & fruits, fruits, bay 4, then how much. **aam** by itself, while a quantity or a bill is waiting, still means yes in Tamil.
 
 ### What to watch on screen
 

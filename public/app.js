@@ -601,7 +601,7 @@ function markAisle(item, from = null) {
     route?.classList.add("hidden");
     document.querySelector("#you")?.classList.add("hidden");
     stopWalk();
-    if (note) note.textContent = "Top-down floor plan";
+    if (note) note.textContent = "5th floor, Padi";
     return null;
   }
   marker.setAttribute("transform", `translate(${trip.x}, ${trip.y})`);

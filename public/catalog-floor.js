@@ -15,6 +15,7 @@ function row(spec) {
 
 const loose = (spec) => row({ byWeight: true, unit: "kg", side: "display", ...spec });
 const pack = (spec) => row({ byWeight: false, unit: "pack", side: "east side", ...spec });
+const shelf = (spec) => row({ byWeight: false, unit: "pack", side: "east side", price: null, stock: null, variant: null, ...spec });
 
 export const floorItems = [
   loose({ id: "potato", name: "Potato", section: "Fresh produce", aisle: "vegetables", bay: 4, price: 32, stock: 26, aliases: ["potato", "potatoes", "urulaikizhangu", "aloo", "urulai", "உருளைக்கிழங்கு", "आलू", "ഉരുളക്കിഴങ്ങ്", "బంగాళాదుంప", "ಆಲೂಗಡ್ಡೆ"] }),
@@ -78,9 +79,17 @@ export const floorItems = [
   pack({ id: "biscuit", name: "Biscuits", section: "Packaged foods", aisle: "B", bay: 2, price: 30, stock: 24, aliases: ["biscuit", "biscuits", "பிஸ்கட்", "बिस्कुट", "ബിസ്കറ്റ്", "బిస్కెట్", "ಬಿಸ್ಕತ್ತು"] }),
   pack({ id: "oats", name: "Oats", section: "Packaged foods", aisle: "B", bay: 1, price: 90, stock: 11, aliases: ["oats", "oatmeal", "ஓட்ஸ்", "ओट्स", "ഓട്സ്", "ఓట్స్", "ಓಟ್ಸ್"] }),
 
-  pack({ id: "tea", name: "Tea", section: "Beverages", aisle: "C", bay: 4, price: 120, stock: 18, aliases: ["tea", "chai", "teyilai", "chaya", "tea powder", "தேநீர்", "चाय", "ചായ", "టీ", "ಚಹಾ"] }),
-  pack({ id: "juice", name: "Juice", section: "Beverages", aisle: "C", bay: 3, price: 80, stock: 14, aliases: ["juice", "fruit juice", "சாறு", "जूस", "ജ്യൂസ്", "జ్యూస్", "ಜ್ಯೂಸ್"] }),
-  pack({ id: "soft-drink", name: "Soft drink", section: "Beverages", aisle: "C", bay: 2, price: 40, stock: 22, aliases: ["soft drink", "soda", "cola", "cool drink", "குளிர்பானம்", "कोल्ड ड्रिंक", "കോൾഡ് ഡ്രിങ്ക്", "కూల్ డ్రింక్", "ಕೋಲ್ಡ್ ಡ್ರಿಂಕ್"] }),
+  pack({ id: "taj-mahal", name: "Taj Mahal tea", section: "Beverages", aisle: "C", bay: 4, price: 120, stock: 12, aliases: ["taj mahal", "tajmahal", "taj mahal tea", "tea", "chai", "teyilai", "chaya", "tea powder", "தேநீர்", "चाय", "ചായ", "టీ", "ಚಹಾ"] }),
+  shelf({ id: "coffee", name: "Coffee", section: "Beverages", aisle: "C", bay: 4, aliases: ["coffee", "kaapi", "kapi", "filter coffee", "காபி", "कॉफ़ी", "കാപ്പി", "కాఫీ", "ಕಾಫಿ"] }),
+  pack({ id: "bru", parentId: "coffee", name: "Bru", variant: "Bru", section: "Beverages", aisle: "C", bay: 4, price: 95, stock: 10, aliases: ["bru", "bru coffee"] }),
+  pack({ id: "sunrise", parentId: "coffee", name: "Sunrise", variant: "Sunrise", section: "Beverages", aisle: "C", bay: 4, price: 85, stock: 10, aliases: ["sunrise", "sunrise coffee"] }),
+  shelf({ id: "juice", name: "Juice", section: "Beverages", aisle: "C", bay: 3, aliases: ["juice", "fruit juice", "சாறு", "जूस", "ജ്യൂസ്", "జ్యూస్", "ಜ್ಯೂಸ್"] }),
+  pack({ id: "maaza", parentId: "juice", name: "Maaza", variant: "Maaza", section: "Beverages", aisle: "C", bay: 3, price: 40, stock: 14, aliases: ["maaza", "maza", "mango maaza"] }),
+  pack({ id: "slice", parentId: "juice", name: "Slice", variant: "Slice", section: "Beverages", aisle: "C", bay: 3, price: 40, stock: 12, aliases: ["slice", "mango slice"] }),
+  pack({ id: "fanta", parentId: "juice", name: "Fanta", variant: "Fanta", section: "Beverages", aisle: "C", bay: 3, price: 40, stock: 14, aliases: ["fanta"] }),
+  shelf({ id: "soft-drink", name: "Soft drink", section: "Beverages", aisle: "C", bay: 2, aliases: ["soft drink", "soda", "cola", "cool drink", "குளிர்பானம்", "कोल्ड ड्रिंक", "കോൾഡ് ഡ്രിങ്ക്", "కూల్ డ్రింక్", "ಕೋಲ್ಡ್ ಡ್ರಿಂಕ್"] }),
+  pack({ id: "pepsi", parentId: "soft-drink", name: "Pepsi", variant: "Pepsi", section: "Beverages", aisle: "C", bay: 2, price: 40, stock: 18, aliases: ["pepsi"] }),
+  pack({ id: "coca-cola", parentId: "soft-drink", name: "Coca-Cola", variant: "Coca-Cola", section: "Beverages", aisle: "C", bay: 2, price: 40, stock: 16, aliases: ["coca cola", "coca-cola", "coke"] }),
   pack({ id: "water", name: "Water", section: "Beverages", aisle: "C", bay: 1, price: 20, stock: 30, aliases: ["water", "drinking water", "thanni", "pani", "neellu", "தண்ணீர்", "पानी", "വെള്ളം", "నీళ్లు", "ನೀರು"] }),
 
   pack({ id: "chips", name: "Chips", section: "Snacks", aisle: "D", bay: 4, price: 20, stock: 26, aliases: ["chips", "crisps", "potato chips", "சிப்ஸ்", "चिप्स", "ചിപ്സ്", "చిప్స్", "ಚಿಪ್ಸ್"] }),
@@ -110,7 +119,7 @@ export const floorItems = [
   pack({ id: "paper-plates", name: "Paper plates", section: "Household Goods", aisle: "H", bay: 1, price: 30, stock: 20, aliases: ["paper plates", "paper plate", "disposables", "காகித தட்டு", "पेपर प्लेट", "പേപ്പർ പ്ലേറ്റ്", "పేపర్ ప్లేట్", "ಪೇಪರ್ ಪ್ಲೇಟ್"] }),
 ];
 
-export const floorSpots = Object.fromEntries(floorItems.map((item) => [
+export const floorSpots = Object.fromEntries(floorItems.filter((item) => item.price != null).map((item) => [
   item.id,
   { sectionId: item.section === "Fresh produce" ? "produce" : item.section === "Dairy" ? "dairy" : item.aisle, bay: item.bay },
 ]));
@@ -173,9 +182,17 @@ export const floorSpoken = {
   cereal: { ta: "கார்ன்ஃப்ளேக்ஸ்", hi: "कॉर्नफ्लेक्स", ml: "കോൺഫ്ലേക്സ്", te: "కార్న్ ఫ్లేక్స్", kn: "ಕಾರ್ನ್ ಫ್ಲೇಕ್ಸ್" },
   biscuit: { ta: "பிஸ்கட்", hi: "बिस्कुट", ml: "ബിസ്കറ്റ്", te: "బిస్కెట్", kn: "ಬಿಸ್ಕತ್ತು" },
   oats: { ta: "ஓட்ஸ்", hi: "ओट्स", ml: "ഓട്സ്", te: "ఓట్స్", kn: "ಓಟ್ಸ್" },
-  tea: { ta: "தேநீர்", hi: "चाय", ml: "ചായ", te: "టీ", kn: "ಚಹಾ" },
+  "taj-mahal": { ta: "தாஜ்மஹால்", hi: "ताज महल", ml: "താജ് മഹൽ", te: "తాజ్ మహల్", kn: "ತಾಜ್ ಮಹಲ್" },
+  coffee: { ta: "காபி", hi: "कॉफ़ी", ml: "കാപ്പി", te: "కాఫీ", kn: "ಕಾಫಿ" },
+  bru: { ta: "ப்ரூ", hi: "ब्रू", ml: "ബ്രൂ", te: "బ్రూ", kn: "ಬ್ರೂ" },
+  sunrise: { ta: "சன்ரைஸ்", hi: "सनराइज", ml: "സൺറൈസ്", te: "సన్‌రైజ్", kn: "ಸನ್‌ರೈಸ್" },
   juice: { ta: "சாறு", hi: "जूस", ml: "ജ്യൂസ്", te: "జ్యూస్", kn: "ಜ್ಯೂಸ್" },
+  maaza: { ta: "மாசா", hi: "माज़ा", ml: "മാസ", te: "మాజా", kn: "ಮಾಝಾ" },
+  slice: { ta: "ஸ்லைஸ்", hi: "स्लाइस", ml: "സ്ലൈസ്", te: "స్లైస్", kn: "ಸ್ಲೈಸ್" },
+  fanta: { ta: "ஃபான்டா", hi: "फैंटा", ml: "ഫാന്റ", te: "ఫాంటా", kn: "ಫಾಂಟಾ" },
   "soft-drink": { ta: "குளிர்பானம்", hi: "कोल्ड ड्रिंक", ml: "കോൾഡ് ഡ്രിങ്ക്", te: "కూల్ డ్రింక్", kn: "ಕೋಲ್ಡ್ ಡ್ರಿಂಕ್" },
+  pepsi: { ta: "பெப்சி", hi: "पेप्सी", ml: "പെപ്സി", te: "పెప్సి", kn: "ಪೆಪ್ಸಿ" },
+  "coca-cola": { ta: "கோகோ கோலா", hi: "कोका-कोला", ml: "കൊക്കകോള", te: "కోకా-కోలా", kn: "ಕೋಕಾ-ಕೋಲಾ" },
   water: { ta: "தண்ணீர்", hi: "पानी", ml: "വെള്ളം", te: "నీళ్లు", kn: "ನೀರು" },
   chips: { ta: "சிப்ஸ்", hi: "चिप्स", ml: "ചിപ്സ്", te: "చిప్స్", kn: "ಚಿಪ್ಸ್" },
   namkeen: { ta: "நம்கீன்", hi: "नमकीन", ml: "നംകീൻ", te: "నమ్కీన్", kn: "ನಮ್ಕೀನ್" },

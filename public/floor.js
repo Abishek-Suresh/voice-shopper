@@ -4,14 +4,14 @@
 import { floorSpots } from "./catalog-floor.js";
 
 const signs = [
-  { id: "A", name: "General Groceries", title: "general groceries", keys: ["general groceries", "general"], rows: ["Rice & Grains", "Pulses & Dal", "Flours & Atta", "Cooking Essentials"] },
-  { id: "B", name: "Packaged Foods", title: "packaged foods", keys: ["packaged foods", "packaged", "bakery"], rows: ["Snacks & Namkeen", "Breakfast Cereals", "Biscuits & Cookies", "Health Foods"] },
-  { id: "C", name: "Beverages", title: "beverages", keys: ["beverages", "beverage", "drinks"], rows: ["Tea & Coffee", "Juices & Drinks", "Soft Drinks", "Water"] },
-  { id: "D", name: "Snacks", title: "snacks", keys: ["snacks", "snack"], rows: ["Chips & Crisps", "Namkeen", "Cookies & Bars", "Sweets"] },
-  { id: "E", name: "Staples", title: "staples", keys: ["staples", "staple"], rows: ["Sugar & Salt", "Atta & Flour", "Spices & Masalas", "Condiments"] },
-  { id: "F", name: "Personal Care", title: "personal care", keys: ["personal care", "personal"], rows: ["Soaps & Body", "Hair Care", "Oral Care", "Feminine Care"] },
-  { id: "G", name: "Home Care", title: "home care", keys: ["home care", "homecare"], rows: ["Laundry Care", "Dishwashing", "Cleaning Sprays", "Air Fresheners"] },
-  { id: "H", name: "Household Goods", title: "household goods", keys: ["household goods", "household"], rows: ["Kitchenware", "Storage", "Kitchen Tools", "Disposables"] },
+  { id: "A", name: "Provisions", title: "general groceries", keys: ["provisions", "provision", "general groceries", "general"], rows: ["Rice & Grains", "Pulses & Dal", "Flours & Atta", "Cooking Essentials"] },
+  { id: "B", name: "Eatable Items", title: "eatable items", keys: ["eatable items", "eatables", "food items", "packaged foods", "packaged", "bakery"], rows: ["Snacks & Namkeen", "Breakfast Cereals", "Biscuits & Cookies", "Health Foods"] },
+  { id: "C", name: "Eatable Items", title: "eatable items", keys: ["beverages", "beverage", "drinks"], rows: ["Taj Mahal, Bru, Sunrise", "Maaza, Slice, Fanta", "Pepsi & Coca-Cola", "Water"] },
+  { id: "D", name: "Eatable Items", title: "eatable items", keys: ["snacks", "snack"], rows: ["Chips & Crisps", "Namkeen", "Cookies & Bars", "Sweets"] },
+  { id: "E", name: "Provisions", title: "staples", keys: ["staples", "staple"], rows: ["Sugar & Salt", "Atta & Flour", "Spices & Masalas", "Condiments"] },
+  { id: "F", name: "Branded Cosmetics", title: "branded cosmetics", keys: ["branded cosmetics", "cosmetics", "personal care", "personal"], rows: ["Soaps & Body", "Hair Care", "Oral Care", "Feminine Care"] },
+  { id: "G", name: "Fancy Items", title: "fancy items", keys: ["fancy items", "fancy", "home care", "homecare"], rows: ["Laundry Care", "Dishwashing", "Cleaning Sprays", "Air Fresheners"] },
+  { id: "H", name: "Fancy Items", title: "fancy items", keys: ["household goods", "household", "fancy items"], rows: ["Kitchenware", "Storage", "Kitchen Tools", "Disposables"] },
 ];
 
 function placedSpots(cardLeft, cardW, bayY, produceRect, dairyRect) {
@@ -76,20 +76,20 @@ function wideLayout() {
     arrow: 22,
     blocks,
     produce: {
-      id: "produce", name: "Fresh Produce", title: "fresh produce",
-      keys: ["fresh produce", "produce", "vegetables", "vegetable", "fruits", "fruit"],
+      id: "produce", name: "Vegetables & Fruits", title: "vegetables and fruits",
+      keys: ["vegetables and fruits", "vegetables & fruits", "fresh produce", "produce", "vegetables", "vegetable", "fruits", "fruit"],
       at: [332, 120], rect: [122, 32, 420, 88],
     },
     dairy: {
-      id: "dairy", name: "Dairy & Frozen", title: "dairy",
-      keys: ["dairy", "frozen"],
+      id: "dairy", name: "Eatable Items", title: "eatable items",
+      keys: ["dairy", "frozen", "eatable items", "eatables"],
       at: [748, 120], rect: [552, 32, 392, 88],
     },
     wings: [
       ["wing storage", 28, 32, 86, 88, "Storage", "Back area"],
       ["wing staff", 952, 32, 64, 88, "Staff", "Area"],
     ],
-    service: [52, 492, 76, 78, "Customer", "Service"],
+    service: [52, 492, 76, 78, "Billing", "Desk"],
     checkouts: [
       [180, 504, 158, 68, "Checkout", "Counter 1"],
       [392, 504, 158, 68, "Checkout", "Counter 2"],
@@ -279,7 +279,7 @@ function banner(zone) {
   const heading = document.createElement("p");
   heading.textContent = zone.name;
   const sub = document.createElement("p");
-  sub.textContent = zone.id === "produce" ? "Vegetables & Fruits" : "Milk, curd, frozen";
+  sub.textContent = zone.id === "produce" ? "5th floor" : "Food items";
   node.append(heading, sub);
   return node;
 }
@@ -327,7 +327,7 @@ export function renderFloor(root) {
   svg.setAttribute("class", "store-map");
   svg.setAttribute("viewBox", `0 0 ${current.w} ${current.h}`);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Supermarket floor plan");
+  svg.setAttribute("aria-label", "Padi Saravana Stores, 5th floor");
   const arrow = current.arrow;
   svg.innerHTML = `
     <g id="route" class="route hidden">

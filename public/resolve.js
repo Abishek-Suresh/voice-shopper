@@ -417,9 +417,26 @@ function local(map, key, lang) {
   return map[key]?.[lang] || map[key]?.en || key;
 }
 
+const fifthFloor = {
+  "Fresh produce": "Vegetables & fruits",
+  Dairy: "Eatable items",
+  Staples: "Provisions",
+  "General Groceries": "Provisions",
+  "Packaged foods": "Eatable items",
+  Beverages: "Eatable items",
+  Snacks: "Eatable items",
+  "Personal Care": "Branded cosmetics",
+  "Home Care": "Fancy items",
+  "Household Goods": "Fancy items",
+};
+
+function departmentName(section) {
+  return fifthFloor[section] || section;
+}
+
 function placeLine(item, lang) {
   const bay = item.bay ? `bay ${item.bay}` : item.position;
-  const en = `${item.name}. ${item.section}, ${item.aisle}, ${bay}.`;
+  const en = `${item.name}. ${departmentName(item.section)}, ${item.aisle}, ${bay}.`;
   if (!isRegional(lang)) return { say: en, en };
   const name = local(spokenName, item.id, lang);
   const section = local(spokenSection, item.section, lang);
@@ -978,10 +995,10 @@ function catalogSummary(lang, section) {
   const sections = [...new Set(items.map((item) => item.section))];
   const enParts = sections.map((sec) => {
     const group = items.filter((item) => item.section === sec);
-    return `${sec}: ${group.map((item) => item.name).join(", ")}`;
+    return `${departmentName(sec)}: ${group.map((item) => item.name).join(", ")}`;
   });
   const en = section
-    ? `In ${section} we have ${items.map((item) => item.name).join(", ")}.`
+    ? `In ${departmentName(section)} we have ${items.map((item) => item.name).join(", ")}.`
     : `In this store we have ${enParts.join(". ")}.`;
   const shelf = items.map((item) => ({
     id: item.id,

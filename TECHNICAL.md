@@ -2,13 +2,14 @@
 
 Voice Shopper is a voice kiosk for a supermarket aisle. The shopper speaks. The browser turns that into text. A catalog-only policy engine answers with a place, a stock line, a quantity question, or a bill step. Prices, aisles, and stock are never invented.
 
-This file describes Round 3 build 1.1, closed at tag `round-3-build-1.1-end`. The release tag `round-3-build-1.1` stays at `4cafc15`. Build 1.2 starts after that checkpoint. Each version also has its own note, including how that version is built and what changed:
+This file describes the shop through Round 3 build 1.2. Build 1.1 closed at tag `round-3-build-1.1-end`. The release tag `round-3-build-1.1` stays at `4cafc15`. Build 1.2 is the same floor named as Padi Saravana Stores’ 5th floor. Each version also has its own note, including how that version is built and what changed:
 
 | Version | Note |
 | --- | --- |
 | Round 2 | [docs/round-2.md](docs/round-2.md) |
 | Round 3 build 1.0 | [docs/build-1.0.md](docs/build-1.0.md) |
 | Round 3 build 1.1 | [docs/build-1.1.md](docs/build-1.1.md) |
+| Round 3 build 1.2 | [docs/build-1.2.md](docs/build-1.2.md) |
 
 ## How the product evolved
 
