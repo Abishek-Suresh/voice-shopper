@@ -1,29 +1,18 @@
 # Round 3 build 1.1
 
-Git tag `round-3-build-1.1`. This is the walking floor on `main`. Its public address is not listed.
+Improvements on build 1.0. Git tag `round-3-build-1.1`. Its public address is not listed.
 
-## What this build adds
+## Improvements from build 1.0
 
-- One floor: Produce and Dairy across the top, sections A–H, four checkouts, and a short left entrance and right entrance at the bottom corners. The route walks the south corridor. It does not cut through the counters.
-- Each catalog item has a bay. Bay 1 is the row nearer checkout. A route is drawn along the gaps and an arrow follows it. On a phone the same plan slides sideways.
-- The shop asks “Left entrance or right entrance?” once. Naming a door skips the question. “I’m at staples” jumps to that section. “Start from the entrance” begins at the door again.
-- The catalog is the expanded shop: vegetables, fruits, leafy greens, dairy, ice cream, staples, packaged foods, drinks, snacks, personal care, home care, and household goods. Onion stock stays 30. Papaya stays out of stock. Prices and aisles come only from the catalog.
-- The owner desk groups items by category. The owner can pick a category or type a new one. The desk stays hidden until login. The button says Login.
-- The floor and the desk use the café palette, a custom pointer, and quiet motion: a wash that follows the pointer, a route that draws in, and an aisle light. Reduced motion turns that off.
+- **Bigger shop.** Build 1.0 marked a shelf with a point on the earlier plan. This build is a full grocery floor: Produce and Dairy across the top, sections A–H, four checkouts, and a left and a right entrance.
+- **Multiple sections.** Each section has its own bays. A route walks the gaps from the door you name to that bay. On a phone the same plan slides sideways.
+- **Larger catalog.** The short demo list is now a full shop: vegetables, fruits, leafy greens, dairy, ice cream, staples, packaged foods, drinks, snacks, personal care, home care, and household goods. Aisle, price, and stock still come only from the catalog.
+- **Polished interface.** The floor and the owner desk use the café palette, a custom pointer, and quiet motion. The route draws in and the matching aisle lights. The owner signs in first. Until then the catalog stays hidden. After login, items are grouped by category, and the owner can add a category of their own.
 
-## Languages
-
-Tamil, Hindi, English, Malayalam, Telugu, and Kannada, including roman speech.
-
-- **aam** alone, during quantity or bill confirm, is Tamil yes.
-- **aam kahan hai** is Hindi for mango.
-- **mavina hannu elli ide** is Kannada for mango. The word “hannu” is not treated as milk.
-- **maambazham evide** is Malayalam. **mamidi ekkada undi** is Telugu. **ullipaya ekkada undi** and **eerulli elli ide** are onion.
-- A browse question such as “store mein kaun kaun se items hain”, while a quantity is waiting, lists the store. It is not taken as yes.
-- Guava, breadfruit, dragonfruit, and rambutan are not in the shop. Mango is.
+Speech is still Tamil, Hindi, English, Malayalam, Telugu, and Kannada. A regional line stays bilingual. A clear English ask is English only.
 
 ## What to try
 
-1. **where is the mango**, then **left entrance** — mango, fruits, bay 4, a route from the left door, then how much.
-2. **guava** — not present. No route.
-3. Sign in at `/admin/` — the catalog groups appear only after login.
+1. **where is the mango**, then **left entrance** — fruits, bay 4, and a route from the left door.
+2. **guava** — not in this shop. No route.
+3. Open `/admin/` and sign in. The grouped catalog appears only after login.

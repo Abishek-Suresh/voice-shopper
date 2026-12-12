@@ -121,4 +121,4 @@ The published shops are Round 2 and Round 3 build 1.0. Build 1.1 is described in
 
 `Dockerfile` copies `budget.js` next to `server.js`. The shopper process imports that file on startup. Local `node server.js` and `npm run stack` run from the repo root, where the same file already sits.
 
-Round 3 build 1.0 is the official shop, tag `round-3-build-1.0` at `9bfbf24`, shop https://voice-shopper-next-production.up.railway.app. Round 2 stays at https://voice-shopper-production.up.railway.app on `8261499`. Build 1.1 is tag `round-3-build-1.1`; see [docs/build-1.1.md](docs/build-1.1.md). Its address is not listed.
+Round 3 build 1.0 is the official shop, tag `round-3-build-1.0` at `9bfbf24`, shop https://voice-shopper-next-production.up.railway.app. Round 2 stays at https://voice-shopper-production.up.railway.app on `8261499`. Build 1.1, tag `round-3-build-1.1`, is the larger floor, the bigger catalog, and the polished interface. See [docs/build-1.1.md](docs/build-1.1.md). Its address is not listed.
