@@ -138,7 +138,7 @@ Tomato and milk are asked as the parent first; the assistant then asks which var
 
 ## Versions
 
-Each round has its own note. Round 3 build 1.0 is the official published shop. Build 1.1 is the current floor on `main`. Its address is not listed here.
+Each round has its own note. Round 3 build 1.0 is the official published shop. Build 1.1 is tag `round-3-build-1.1`. Its address is not listed here.
 
 | | Note |
 | --- | --- |
@@ -205,7 +205,7 @@ Hosted on [Railway](https://railway.app) from the GitHub repo [`Abishek-Suresh/v
 
 - **Official shop (Round 3 build 1.0):** https://voice-shopper-next-production.up.railway.app — [docs/build-1.0.md](docs/build-1.0.md)
 - **Round 2:** https://voice-shopper-production.up.railway.app — pinned to tag `round-2` — [docs/round-2.md](docs/round-2.md)
-- **Build 1.1:** the current `main` floor. Notes are in [docs/build-1.1.md](docs/build-1.1.md). No public address is listed yet.
+- **Build 1.1:** tag `round-3-build-1.1`. Notes are in [docs/build-1.1.md](docs/build-1.1.md). No public address is listed yet.
 - **Runtime:** Docker (`Dockerfile`) or Node (`node server.js`)
 - **Port:** `3000` (set `PORT=3000` and point public networking at the same port)
 - **Secrets:** none required for the shop floor  

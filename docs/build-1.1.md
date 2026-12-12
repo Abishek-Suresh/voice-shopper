@@ -1,6 +1,6 @@
 # Round 3 build 1.1
 
-This is the current floor on `main`. Its public address is not listed, and there is no GitHub release for this build.
+Git tag `round-3-build-1.1`. This is the walking floor on `main`. Its public address is not listed.
 
 ## What this build adds
 
