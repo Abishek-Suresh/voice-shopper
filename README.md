@@ -10,7 +10,7 @@ The application connects to a backend product catalog, which acts as the single 
 
 Customers can communicate in **English, Tamil, Hindi, Malayalam, Telugu, or Kannada**, including mixed-language conversations. A regional sentence is spoken and shown in that language, with English underneath. A clear English ask switches the reply to English. A short yes or a quantity stays in the language already in use. Please, hurry, or “I can’t find it” gets a short lead in that same language.
 
-Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A spoken yes subtracts that quantity from the catalog. The store map is one floor: Produce and Dairy across the top, then sections A–H, checkout, and the entrance. Each catalog item has its own bay. A route is drawn along the walking gaps and an arrow follows it. On a phone the same plan slides sideways. It is not redrawn. Say “start from the entrance” to begin at the door again, or “I’m at staples” to correct the spot. When the owner has saved the shop UPI ID, the bill shows a code for that ID and that total. Scanning it does not close the bill.
+Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A spoken yes subtracts that quantity from the catalog. The store map is one floor: Produce and Dairy across the top, then sections A–H, four checkouts, and a left and a right entrance. Each catalog item has its own bay. A route is drawn along the walking gaps and an arrow follows it. On a phone the same plan slides sideways. It is not redrawn. Say “start from the entrance” to begin at the door again, or “I’m at staples” to correct the spot. When the owner has saved the shop UPI ID, the bill shows a code for that ID and that total. Scanning it does not close the bill.
 
 It starts and runs with no API key. Place, stock, price, and the bill still work from the catalog alone. When a Gemini key is set, every spoken turn asks Gemini first. The UI shows whether that assist is ready.
 
@@ -117,9 +117,9 @@ Gemini's free tier is 20 requests per day on Gemini 3.8 Flash. The default cap s
 
 The catalog is the only source of truth for this demo store. The assistant never invents an aisle, a price, or a stock count. Every spoken place, out-of-stock reply, bill line, map highlight, and browse summary is read from these rows. `public/catalog.js` is the seed. With `npm run stack`, the catalog service owns the live rows in `data/catalog.json`, and the shop floor refreshes them from `GET /api/catalog/items`. If that service is down, the page keeps the seed.
 
-It also carries Tamil, Hindi, and English aliases so the same product can be asked for as **vengayam**, **pyaaz**, or **onion**. Parents such as milk and tomato ask for a variant before a sellable row is chosen. Papaya is kept at stock `0` so judges can demo the finished-stock path.
+Each product has Tamil, Hindi, Malayalam, Telugu, Kannada, and English names. Parents such as milk and tomato ask for a variant before a sellable row is chosen. Papaya is kept at stock `0` so judges can demo the finished-stock path. The seed has 95 products. The table is a sample, not the whole shop.
 
-### Demo store items
+### A sample of the catalog
 
 | Item | Section | Aisle | Bay | Price | Stock | Say it as |
 | --- | --- | --- | --- | --- | --- | --- |
