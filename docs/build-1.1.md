@@ -1,6 +1,10 @@
 # Round 3 build 1.1
 
-Improvements on build 1.0. The release tag `round-3-build-1.1` stays at `4cafc15`. The finished line of this build is tag `round-3-build-1.1-end`. Its public address is not listed. Build 1.2 starts after that checkpoint.
+Improvements on build 1.0. The release tag `round-3-build-1.1` stays at `4cafc15`. The finished line of this build is tag `round-3-build-1.1-end`.
+
+Live shop: https://voice-shopper-1-1-production.up.railway.app/
+
+Build 1.2 starts after that checkpoint.
 
 ## Improvements from build 1.0
 
