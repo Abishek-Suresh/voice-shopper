@@ -2,8 +2,9 @@ import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance
 import { applyLearned, learnedPhrase, noteLearned, parseAssist } from "./learned.js";
 import { catalog, replaceCatalog, setStock } from "./catalog.js";
 import { qrSvg } from "./qr.js";
-import { MAP_H, MAP_W, renderFloor, routePath, routeTo } from "./route.js";
+import { MAP_H, MAP_W, entrancePoint, renderFloor, routePath, routeTo } from "./route.js";
 import { STEP_PX, createStepCounter, pathLength, poseAt } from "./walk.js";
+import autoAnimate from "./vendor/auto-animate.js";
 
 const SESSION_KEY = "voice-shopper-session";
 
@@ -18,11 +19,12 @@ function loadSession() {
     session.bill = Array.isArray(saved.bill) ? saved.bill : [];
     session.pending = saved.pending || null;
     const stand = saved.stand;
-    const onThisFloor = saved.map === "wide";
+    const onThisFloor = saved.map === "doors";
     session.stand = onThisFloor && stand && Number.isFinite(stand.x) && Number.isFinite(stand.y)
       ? { x: stand.x, y: stand.y }
       : null;
     session.guidedId = saved.guidedId || null;
+    session.entrance = onThisFloor && (saved.entrance === "left" || saved.entrance === "right") ? saved.entrance : null;
   } catch {
     /* a bad saved trip starts empty */
   }
@@ -37,9 +39,10 @@ function saveSession() {
       queue: session.queue,
       bill: session.bill,
       pending: session.pending,
-      map: "wide",
+      map: "doors",
       stand: session.stand,
       guidedId: session.guidedId,
+      entrance: session.entrance,
     }));
   } catch {
     /* private mode can refuse storage; the live trip still works */
@@ -70,6 +73,9 @@ const upiId = document.querySelector("#upi-id");
 const cloud = document.querySelector("#cloud");
 const title = document.querySelector("#title");
 const earBoard = document.querySelector("#ear");
+const motion = { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+autoAnimate(bill, motion);
+autoAnimate(shelfList, motion);
 
 let razorpayReady = false;
 let razorpayLive = false;
@@ -495,13 +501,41 @@ function advanceWalk() {
   paintWalk();
 }
 
+function layRoute(path) {
+  const line = document.querySelector("#route-line");
+  const casing = document.querySelector("#route-casing");
+  if (!line) return;
+  line.setAttribute("d", path);
+  casing?.setAttribute("d", path);
+  line.style.transition = "none";
+  line.style.strokeDasharray = "";
+  line.style.strokeDashoffset = "";
+  line.style.animation = "";
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const length = line.getTotalLength();
+  if (!length) return;
+  line.style.animation = "none";
+  line.style.strokeDasharray = `${length}`;
+  line.style.strokeDashoffset = `${length}`;
+  requestAnimationFrame(() => {
+    line.style.transition = "stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1)";
+    line.style.strokeDashoffset = "0";
+  });
+  const finish = () => {
+    line.style.transition = "";
+    line.style.strokeDasharray = "";
+    line.style.strokeDashoffset = "";
+    line.style.animation = "";
+  };
+  line.addEventListener("transitionend", finish, { once: true });
+  setTimeout(finish, 1000);
+}
+
 function beginWalk(points) {
   stopWalk();
   if (!points || points.length < 2) return;
   const route = document.querySelector("#route");
-  const drawn = routePath(points);
-  document.querySelector("#route-line")?.setAttribute("d", drawn);
-  document.querySelector("#route-casing")?.setAttribute("d", drawn);
+  layRoute(routePath(points));
   route?.classList.remove("hidden");
   walk = { points, distance: 0, timer: null };
   paintWalk();
@@ -539,10 +573,24 @@ function placeText(item) {
   return `${item.section} · ${item.aisle} · ${bay} · ${item.stock} in stock.`;
 }
 
+function showDoor(side) {
+  for (const el of document.querySelectorAll(".entrance-label")) {
+    el.classList.toggle("is-on", Boolean(side) && el.dataset.door === side);
+  }
+}
+
+function doorStand(side) {
+  const door = entrancePoint(side);
+  return door ? { x: door.x, y: door.y } : null;
+}
+
 function markAisle(item, from = null) {
   const trip = item && item.stock !== 0 ? routeTo(item, from) : null;
   for (const el of document.querySelectorAll(".aisle")) {
-    el.classList.toggle("on", el.dataset.aisle === (trip?.sectionId || ""));
+    const on = el.dataset.aisle === (trip?.sectionId || "");
+    el.classList.toggle("on", on);
+    el.classList.remove("sheen");
+    if (on) requestAnimationFrame(() => el.classList.add("sheen"));
   }
   const marker = document.querySelector("#marker");
   const route = document.querySelector("#route");
@@ -604,7 +652,7 @@ function showShelf(result) {
     li.append(name, meta);
     shelfList.append(li);
   });
-  placeName.textContent = "Store shelf";
+  writeText(placeName, "Store shelf");
   placeEn.textContent = `${rows.length} items available to ask for`;
   markAisle(null);
 }
@@ -612,22 +660,28 @@ function showShelf(result) {
 function showPlace(result) {
   if (result?.here) {
     session.stand = { x: result.here.x, y: result.here.y };
+    if (result.here.entrance) {
+      session.entrance = result.here.entrance;
+      showDoor(session.entrance);
+    }
     const guided = catalog.find((row) => row.id === session.guidedId) || null;
     hideShelf();
     if (guided && guided.stock !== 0) markAisle(guided, session.stand);
     return;
   }
   if (result?.fromEntrance) {
-    session.stand = null;
+    if (result.entrance) session.entrance = result.entrance;
+    session.stand = doorStand(session.entrance);
+    showDoor(session.entrance);
     const guided = catalog.find((row) => row.id === session.guidedId) || null;
     hideShelf();
     if (guided && guided.stock !== 0) {
-      markAisle(guided, null);
-      placeName.textContent = guided.name;
+      markAisle(guided, session.stand);
+      writeText(placeName, guided.name);
       placeEn.textContent = placeText(guided);
     } else {
       session.guidedId = null;
-      placeName.textContent = "Waiting for an item";
+      writeText(placeName, "Waiting for an item");
       placeEn.textContent = "";
       markAisle(null);
     }
@@ -639,18 +693,20 @@ function showPlace(result) {
   }
   hideShelf();
   if (!result?.location) {
-    placeName.textContent = "Waiting for an item";
+    writeText(placeName, "Waiting for an item");
     placeEn.textContent = "";
     markAisle(null);
     return;
   }
   const item = result.location;
-  placeName.textContent = `${item.name}`;
+  writeText(placeName, item.name);
   if (item.stock === 0) {
     placeEn.textContent = "Out of stock";
     markAisle(null);
     return;
   }
+  if (!session.stand && session.entrance) session.stand = doorStand(session.entrance);
+  showDoor(session.entrance);
   const from = session.stand;
   const trip = markAisle(item, from);
   if (!trip) return;
@@ -681,16 +737,25 @@ function lockShopperLanguage(text, alternatives = []) {
   return session.language;
 }
 
+function writeText(node, value) {
+  const next = value ?? "";
+  if (!node || node.textContent === next) return;
+  node.textContent = next;
+  node.classList.remove("settle");
+  void node.offsetWidth;
+  node.classList.add("settle");
+}
+
 function showTurn(text, result) {
-  heard.textContent = text;
+  writeText(heard, text);
   interim.textContent = "";
   const regional = isRegionalLang(session.language);
   const regionalLine = result.say || result.en || "";
   const englishLine = result.en || result.say || "";
   replyLang.textContent = languageName[session.language] || "English";
   // Regional ask → regional sentence on top, English always visible underneath.
-  reply.textContent = regional ? regionalLine : englishLine;
-  replyEn.textContent = englishLine;
+  writeText(reply, regional ? regionalLine : englishLine);
+  writeText(replyEn, englishLine);
   const showEnglish = regional && Boolean(englishLine);
   replyEnLabel.classList.toggle("hidden", !showEnglish);
   replyEn.classList.toggle("hidden", !showEnglish);
@@ -1524,6 +1589,7 @@ if (session.stand && (session.stand.x < 0 || session.stand.y < 0 || session.stan
   session.stand = null;
 }
 renderFloor(document.querySelector("#floor"));
+showDoor(session.entrance);
 {
   const guided = catalog.find((row) => row.id === session.guidedId) || null;
   if (guided && guided.stock !== 0) markAisle(guided, session.stand);
@@ -1559,3 +1625,36 @@ window.addEventListener("shopper-say", (event) => {
   const text = typeof event.detail === "string" ? event.detail : "";
   if (text) handleTranscript(text);
 });
+
+function startDepth() {
+  const far = document.querySelector(".atmosphere-far");
+  const near = document.querySelector(".atmosphere-near");
+  if (!far || !near) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const fine = matchMedia("(pointer: fine)").matches;
+  let px = 0;
+  let py = 0;
+  let scroll = 0;
+  let frame = 0;
+  const draw = () => {
+    frame = 0;
+    far.style.transform = `translate3d(${scroll * -36 + px * -18}px, ${scroll * -24 + py * -12}px, 0)`;
+    near.style.transform = `translate3d(${scroll * -70 + px * -36}px, ${scroll * -48 + py * -22}px, 0)`;
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(draw);
+  };
+  if (fine) {
+    window.addEventListener("pointermove", (event) => {
+      px = event.clientX / innerWidth - 0.5;
+      py = event.clientY / innerHeight - 0.5;
+      schedule();
+    }, { passive: true });
+  }
+  window.addEventListener("scroll", () => {
+    scroll = Math.min(1, window.scrollY / 520);
+    schedule();
+  }, { passive: true });
+}
+
+startDepth();

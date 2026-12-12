@@ -74,7 +74,7 @@ The page keeps one session in `sessionStorage` under `voice-shopper-session`: la
 
 1. The mic hears text. In Auto the recognizer stays on `en-IN`, so Tamil, Hindi, Malayalam, Telugu, Kannada, and English can all arrive. An explicit ear button forces `ta-IN`, `hi-IN`, `ml-IN`, `te-IN`, `kn-IN`, or `en-IN`.
 2. `languageOf` picks the reply language from script and from romanized cues. A clear English ask after a regional turn switches the reply to English only. A short yes or a quantity stays in the current regional language. `hearTone` adds a short lead for polite, urgent, or frustrated speech. Gemini may also send `command || language || tone`.
-3. The page calls `POST /api/understand` first, on every turn. The server tries Gemini (`gemini-3.8-flash` unless `GEMINI_MODEL` is set), then Grok (`grok-4.7` unless `GROK_MODEL` is set). The prompt is the live catalog (name, aisle, price, stock, aliases) and the shop rules. The rewrite is one short command: a catalog alias, a quantity, yes or no, the bill, pay, `missing: mango`, or `not an item`. A Gemini command the shop accepts is saved in `data/learned.json`.
+3. The page calls `POST /api/understand` first, on every turn. The server tries Gemini (`gemini-3.8-flash` unless `GEMINI_MODEL` is set), then Grok (`grok-4.7` unless `GROK_MODEL` is set). The prompt is the live catalog (name, aisle, price, stock, aliases) and the shop rules. The rewrite is one short command: a catalog alias, a quantity, yes or no, the bill, pay, `missing: guava`, or `not an item`. A Gemini command the shop accepts is saved in `data/learned.json`.
 4. If that command resolves to a shop reply, it is kept. “Say the item again” is not kept. If Gemini returns nothing the shop can run, the page uses a remembered command when it has one, then repairs common mishearings and trial-runs `resolveUtterance`. The highest local score wins.
 5. `resolveUtterance` matches aliases in the live catalog. A sellable hit with stock is queued. The shopper is told the section, the aisle, and the bay, then asked how much. A quantity above the live stock stays on that question. A yes adds one bill line with its own `lineId`. A no drops it. Out of stock stops before a place or a bill line. A real grocery that is not in the catalog is “not present in the shop.” Gibberish asks for an item name. “I’m at staples” returns a `here` spot and does not clear a pending quantity. “Start from the entrance” clears the last place. The store list is the roots that are sellable, or unsellable parents that still have a sellable descendant.
 6. The page posts each new line to `POST /api/catalog/items/:id/sale` with that `lineId` and quantity. The catalog lock subtracts stock and writes a sale receipt. Repeating the same `lineId` does not subtract again. Not enough stock is 409 and the line is removed. A sale that reaches zero is spoken as out of stock. Removing a sold line, or clearing the bill before payment, posts `POST /api/catalog/items/:id/return` with the receipt id. A return without that receipt is rejected. Saying pay does not clear the bill and does not return stock.
@@ -110,16 +110,15 @@ nginx in `nginx.conf` is the same split: `catalog` and `auth` upstreams with `ma
 
 ## Deploy
 
-Three Railway services share the GitHub repo `Abishek-Suresh/voice-shopper`.
+The published shops are Round 2 and Round 3 build 1.0. Build 1.1 is described in [docs/build-1.1.md](docs/build-1.1.md). Its address is not listed here.
 
 | Link | Service | What it runs |
 | --- | --- | --- |
-| https://voice-shopper-production.up.railway.app | `voice-shopper` | Pinned to git tag `round-2`, commit `8261499`. Pushes to `main` do not deploy here. |
-| https://voice-shopper-next-production.up.railway.app | `voice-shopper-next` | Official Round 3 build 1.0. Release tag `round-3-build-1.0` is commit `9bfbf24`. |
-| https://voice-shopper-1-1-production.up.railway.app | `voice-shopper-1-1` | Build 1.1. The eight-aisle floor and the walking route. |
+| https://voice-shopper-production.up.railway.app | `voice-shopper` | Pinned to git tag `round-2`, commit `8261499`. Pushes to `main` do not deploy here. See [docs/round-2.md](docs/round-2.md). |
+| https://voice-shopper-next-production.up.railway.app | `voice-shopper-next` | Official Round 3 build 1.0. Release tag `round-3-build-1.0` is commit `9bfbf24`. See [docs/build-1.0.md](docs/build-1.0.md). |
 
 `Dockerfile` is the kiosk image: Node 22, Python, and `edge-tts`, then `node server.js` on port 3000. It also copies the catalog service so sale, return, and the shop UPI run in that one process. `Dockerfile.service` is the slim catalog and auth image. It does not install speech.
 
 `Dockerfile` copies `budget.js` next to `server.js`. The shopper process imports that file on startup. Local `node server.js` and `npm run stack` run from the repo root, where the same file already sits.
 
-Round 3 build 1.0 is the official release, tag `round-3-build-1.0` at `9bfbf24`, shop https://voice-shopper-next-production.up.railway.app. Build 1.1 is the walking floor at https://voice-shopper-1-1-production.up.railway.app. Round 2 stays at https://voice-shopper-production.up.railway.app on `8261499`.
+Round 3 build 1.0 is the official release, tag `round-3-build-1.0` at `9bfbf24`, shop https://voice-shopper-next-production.up.railway.app. Round 2 stays at https://voice-shopper-production.up.railway.app on `8261499`. Build 1.1 is the current `main` floor; see [docs/build-1.1.md](docs/build-1.1.md).

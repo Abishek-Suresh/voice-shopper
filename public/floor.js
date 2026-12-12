@@ -1,6 +1,8 @@
 // One grocery floor, the same shape on every screen. A phone slides this plan
 // sideways. It is never rearranged. Bay 1 is nearer checkout. Category lines are signs only.
 
+import { floorSpots } from "./catalog-floor.js";
+
 const signs = [
   { id: "A", name: "General Groceries", title: "general groceries", keys: ["general groceries", "general"], rows: ["Rice & Grains", "Pulses & Dal", "Flours & Atta", "Cooking Essentials"] },
   { id: "B", name: "Packaged Foods", title: "packaged foods", keys: ["packaged foods", "packaged", "bakery"], rows: ["Snacks & Namkeen", "Breakfast Cereals", "Biscuits & Cookies", "Health Foods"] },
@@ -9,8 +11,37 @@ const signs = [
   { id: "E", name: "Staples", title: "staples", keys: ["staples", "staple"], rows: ["Sugar & Salt", "Atta & Flour", "Spices & Masalas", "Condiments"] },
   { id: "F", name: "Personal Care", title: "personal care", keys: ["personal care", "personal"], rows: ["Soaps & Body", "Hair Care", "Oral Care", "Feminine Care"] },
   { id: "G", name: "Home Care", title: "home care", keys: ["home care", "homecare"], rows: ["Laundry Care", "Dishwashing", "Cleaning Sprays", "Air Fresheners"] },
-  { id: "H", name: "Household Goods", title: "household goods", keys: ["household goods", "household"], rows: ["Kitchenware", "Storage", "Kitchen Tools", "Others"] },
+  { id: "H", name: "Household Goods", title: "household goods", keys: ["household goods", "household"], rows: ["Kitchenware", "Storage", "Kitchen Tools", "Disposables"] },
 ];
+
+function placedSpots(cardLeft, cardW, bayY, produceRect, dairyRect) {
+  const spots = {};
+  const zones = { produce: [], dairy: [] };
+  for (const [id, spot] of Object.entries(floorSpots)) {
+    if (spot.sectionId === "produce" || spot.sectionId === "dairy") zones[spot.sectionId].push([id, spot]);
+    else {
+      const index = spot.sectionId.charCodeAt(0) - 65;
+      spots[id] = { sectionId: spot.sectionId, bay: spot.bay, x: cardLeft(index) + cardW - 8, y: bayY(spot.bay) };
+    }
+  }
+  const pin = (ids, rect) => {
+    const [x, y, w, h] = rect;
+    const cols = Math.ceil(ids.length / 2);
+    ids.forEach(([id, spot], i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      spots[id] = {
+        sectionId: spot.sectionId,
+        bay: spot.bay,
+        x: Math.round(x + 18 + (cols === 1 ? 0 : col * ((w - 36) / (cols - 1)))),
+        y: Math.round(y + 22 + row * (h - 44)),
+      };
+    });
+  };
+  pin(zones.produce, produceRect);
+  pin(zones.dairy, dairyRect);
+  return spots;
+}
 
 function wideLayout() {
   const cardY = 136;
@@ -33,7 +64,11 @@ function wideLayout() {
     name: "wide",
     w: 1040,
     h: 640,
-    entrance: [520, 530],
+    entrance: [48, 456],
+    entrances: {
+      left: { id: "left", name: "left entrance", x: 48, y: 456, label: "Left entrance" },
+      right: { id: "right", name: "right entrance", x: 992, y: 456, label: "Right entrance" },
+    },
     south: 456,
     north: 128,
     stroke: 12,
@@ -54,9 +89,17 @@ function wideLayout() {
       ["wing storage", 28, 32, 86, 88, "Storage", "Back area"],
       ["wing staff", 952, 32, 64, 88, "Staff", "Area"],
     ],
-    service: [28, 478, 150, 78, "Customer", "Service"],
-    checkouts: [[190, 486, 290, 62, "Checkout"], [560, 486, 290, 62, "Counters"]],
-    door: [430, 568, 180, 26],
+    service: [52, 492, 76, 78, "Customer", "Service"],
+    checkouts: [
+      [180, 504, 158, 68, "Checkout", "Counter 1"],
+      [392, 504, 158, 68, "Checkout", "Counter 2"],
+      [604, 504, 158, 68, "Checkout", "Counter 3"],
+      [816, 504, 158, 68, "Checkout", "Counter 4"],
+    ],
+    doors: [
+      { id: "left", rect: [0, 448, 40, 192] },
+      { id: "right", rect: [1000, 448, 40, 192] },
+    ],
     spots: {
       onion: { sectionId: "produce", x: 200, y: 78, bay: 1 },
       tomato: { sectionId: "produce", x: 280, y: 78, bay: 2 },
@@ -71,6 +114,7 @@ function wideLayout() {
       "aavin-slim": { sectionId: "dairy", x: 860, y: 78, bay: 3 },
       bread: { sectionId: "B", x: cardLeft(1) + cardW - 8, y: bayY(4), bay: 4 },
       rice: { sectionId: "E", x: cardLeft(4) + cardW - 8, y: bayY(2), bay: 2 },
+      ...placedSpots(cardLeft, cardW, bayY, [122, 32, 420, 88], [552, 32, 392, 88]),
     },
   };
 }
@@ -79,7 +123,27 @@ const current = wideLayout();
 
 export const MAP_W = current.w;
 export const MAP_H = current.h;
+export const ENTRANCES = current.entrances;
 export const ENTRANCE = current.entrance;
+export function entrancePoint(side) {
+  return ENTRANCES[side] || null;
+}
+
+export function entranceSide(text) {
+  const raw = String(text || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const right = /\b(right|valathu|valath|valadhu|dahina|dahine|dayan)\b|வலது|दायां|दायाँ|दाएं|दायें|വലത്|కుడి|ಬಲ/.test(raw);
+  const left = /\b(left|idathu|idath|edathu|edam|bayen|bayein|bayan|baaya|baayen)\b|இடது|बायां|बायाँ|बाएं|बायें|ഇടത്|ఎడమ|ಎಡ/.test(raw);
+  let side = null;
+  if (right && !left) side = "right";
+  else if (left && !right) side = "left";
+  else if (/\b(entrance|door)\s*(2|two)\b/.test(raw)) side = "right";
+  else if (/\b(entrance|door)\s*(1|one)\b/.test(raw)) side = "left";
+  if (!side) return null;
+  const onlySide = /^(the )?(left|right|idathu|idath|edathu|edam|valathu|valath|valadhu|bayen|bayein|bayan|baaya|baayen|dahina|dahine|dayan)( entrance| door| வாசல்)?$/;
+  const mentionsDoor = /entrance|door|வாசல்|दरवाज|വാതിൽ|ద్వార|ಬಾಗಿಲ/;
+  if (onlySide.test(raw) || mentionsDoor.test(raw)) return side;
+  return null;
+}
 
 function nearestGap(x) {
   return current.blocks.reduce((best, block) => (
@@ -148,6 +212,11 @@ export function routePath(points) {
 export function herePoint(text) {
   const raw = String(text || "").toLowerCase();
   if (!/\b(i am at|i'm at|im at|standing at)\b/.test(raw)) return null;
+  const side = entranceSide(raw);
+  if (side && /\b(entrance|door)\b|வாசல்|दरवाज|വാതിൽ|ద్వార|ಬಾಗಿಲ/.test(raw)) {
+    const door = current.entrances[side];
+    return { name: door.name, x: door.x, y: door.y, sectionId: null, entrance: side };
+  }
   if (/\b(entrance|door)\b/.test(raw)) return null;
   const zones = [...current.blocks, current.produce, current.dairy].flatMap((zone) => (
     zone.keys.map((key) => ({ key, zone }))
@@ -163,20 +232,20 @@ function box(x, y, w, h) {
   return `left:${(x / current.w) * 100}%;top:${(y / current.h) * 100}%;width:${(w / current.w) * 100}%;height:${(h / current.h) * 100}%`;
 }
 
-function checkoutWing(x, y, w, h, title) {
+function checkoutWing(x, y, w, h, title, note) {
   const wing = document.createElement("div");
   wing.className = "checkout";
   wing.style.cssText = box(x, y, w, h);
   const label = document.createElement("p");
   label.textContent = title;
+  const sub = document.createElement("p");
+  sub.textContent = note;
   const row = document.createElement("div");
   row.className = "tills";
-  for (let i = 0; i < 4; i += 1) {
-    const till = document.createElement("span");
-    till.className = "till";
-    row.append(till);
-  }
-  wing.append(label, row);
+  const till = document.createElement("span");
+  till.className = "till";
+  row.append(till);
+  wing.append(label, sub, row);
   return wing;
 }
 
@@ -245,11 +314,14 @@ export function renderFloor(root) {
   for (const block of current.blocks) plan.append(sectionCard(block));
   if (current.service) plan.append(chip("service", ...current.service));
   for (const till of current.checkouts) plan.append(checkoutWing(...till));
-  const door = document.createElement("p");
-  door.className = "entrance-label";
-  door.style.cssText = box(...current.door);
-  door.textContent = "Entrance";
-  plan.append(door);
+  for (const door of current.doors) {
+    const node = document.createElement("p");
+    node.className = "entrance-label";
+    node.dataset.door = door.id;
+    node.style.cssText = box(...door.rect);
+    node.textContent = current.entrances[door.id].label;
+    plan.append(node);
+  }
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "store-map");

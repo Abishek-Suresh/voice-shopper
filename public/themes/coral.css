@@ -1,0 +1,112 @@
+/* Coral market. Airbnb tokens: white canvas, near-black ink, one coral for the action. */
+
+:root {
+  color-scheme: light;
+  --ink: #222222;
+  --muted: #6a6a6a;
+  --line: #dddddd;
+  --panel: #ffffff;
+  --panel-solid: #f7f7f7;
+  --accent: #ff385c;
+  --accent-soft: #ffd1da;
+  --speak: #c13515;
+  --shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+  background: #ffffff;
+  color: #222222;
+}
+
+body::after {
+  content: "3003 · Coral market";
+  position: fixed;
+  right: max(0.8rem, env(safe-area-inset-right));
+  bottom: max(0.8rem, env(safe-area-inset-bottom));
+  z-index: 6;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  background: #ff385c;
+  color: #ffffff;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+}
+
+.atmosphere { background: #ffffff; }
+
+.lang-chip,
+.ear-btn.active {
+  background: #ff385c;
+  border-color: #ff385c;
+  color: #ffffff;
+}
+
+.ear-btn,
+.panel,
+.card,
+.group,
+button {
+  border-radius: 14px;
+}
+
+.panel,
+.card,
+.group {
+  background: #ffffff;
+  border-color: #ebebeb;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+}
+
+.store-plan {
+  background-color: #f7f7f7;
+  background-image: none;
+  box-shadow: inset 0 0 0 clamp(8px, 1.1cqi, 12px) #222222;
+}
+
+.zone-banner.produce {
+  background: #ff385c;
+  color: #ffffff;
+}
+
+.zone-banner.dairy {
+  background: #ffffff;
+  color: #222222;
+  box-shadow: inset 0 0 0 1px #dddddd;
+}
+
+.bay-card {
+  background: #ffffff;
+  border-radius: 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.bay-card header {
+  background: #222222;
+  color: #ffffff;
+}
+
+.bay-card li { background: #f7f7f7; color: #222222; }
+
+.checkout,
+.wing,
+.service {
+  background: #222222;
+  color: #ffffff;
+  border-radius: 14px;
+}
+
+.store-plan .entrance-label { background: #ff385c; color: #ffffff; }
+
+.route-line { stroke: #ff385c; }
+.you-ring { fill: rgba(255, 56, 92, 0.16); stroke: #ff385c; }
+.you-arrow,
+.pin-dot { fill: #ff385c; stroke: #ffffff; }
+.pin-back { fill: #ffffff; stroke: #ff385c; }
+
+.listening .status { color: #ff385c; }
+
+button { background: #ff385c; color: #ffffff; }
+button.quiet,
+#cancel,
+#logout {
+  background: #ffffff;
+  color: #222222;
+  border: 1px solid #dddddd;
+}

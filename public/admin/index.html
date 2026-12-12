@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2f0eb">
   <title>Shop catalog</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10,6 +11,11 @@
   <link rel="stylesheet" href="/admin/admin.css">
 </head>
 <body>
+  <a class="skip" href="#login">Skip to owner login</a>
+  <div class="atmosphere" aria-hidden="true">
+    <div class="atmosphere-far"></div>
+    <div class="atmosphere-near"></div>
+  </div>
   <main>
     <header>
       <div>
@@ -22,12 +28,13 @@
       </div>
     </header>
 
-    <section id="login" class="card">
-      <h2>Owner login</h2>
+    <section id="login" class="card login-card">
+      <h2>Welcome back</h2>
+      <p class="hint">Sign in to change prices, stock, and the shop UPI.</p>
       <form id="login-form">
-        <label>Username <input name="username" autocomplete="username" required></label>
+        <label>Username <input name="username" autocomplete="username" spellcheck="false" required></label>
         <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-        <button type="submit">Enter</button>
+        <button type="submit">Login</button>
         <p id="login-error" class="error" role="alert"></p>
       </form>
     </section>
@@ -50,6 +57,14 @@
         <input type="hidden" name="id">
         <div class="grid">
           <label>Name <input name="name" required></label>
+          <label class="wide">Category
+            <select name="category" required>
+              <option value="">Choose a category</option>
+            </select>
+          </label>
+          <label id="new-category" class="wide" hidden>New category
+            <input name="categoryName" placeholder="Bakery" maxlength="40" autocomplete="off">
+          </label>
           <label>Section <input name="section" placeholder="Produce"></label>
           <label>Aisle <input name="aisle" placeholder="1"></label>
           <label>Side <input name="side" placeholder="left"></label>
@@ -74,14 +89,7 @@
         </div>
         <p id="save-error" class="error" role="alert"></p>
       </form>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>Item</th><th>Aisle</th><th>Price</th><th>Stock</th><th></th></tr>
-          </thead>
-          <tbody id="rows"></tbody>
-        </table>
-      </div>
+      <div id="groups"></div>
     </section>
   </main>
   <script src="/admin/admin.js" type="module"></script>

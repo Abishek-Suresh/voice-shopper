@@ -134,21 +134,17 @@ It also carries Tamil, Hindi, and English aliases so the same product can be ask
 | Bread | Packaged foods | B, east side | 4 | ₹45/pack | 12 | bread, double roti |
 | Rice | Staples | E, east side | 2 | ₹62/kg | 40 | arisi, chawal, rice |
 
-Tomato and milk are asked as the parent first; the assistant then asks which variant. Gemini decides the rest: a real grocery this shop does not stock (mango, toothpaste) is “not present in the shop”; gibberish or a non-item (laptop, asdf) asks for an item name. With no model key, a local grocery list makes the same split.
+Tomato and milk are asked as the parent first; the assistant then asks which variant. A real grocery this shop does not stock (guava, breadfruit) is “not present in the shop”; gibberish or a non-item (laptop, asdf) asks for an item name. With no model key, a local grocery list makes the same split. Mango and toothpaste are in the catalog.
 
-## Round 2 and Round 3
+## Versions
 
-**Round 3 build 1.0 is the official version.** Round 2 stays on its own address. Open either shop in Chrome and allow the microphone. No API key is required on the host.
+Each round has its own note. Round 3 build 1.0 is the official published shop. Build 1.1 is the current floor on `main`. Its address is not listed here.
 
-| | Round 2 | Round 3 build 1.0 (official) |
-| --- | --- | --- |
-| Address | https://voice-shopper-production.up.railway.app | https://voice-shopper-next-production.up.railway.app |
-| Git | Tag `round-2`, commit `8261499`. That service stays on this commit. | Tag `round-3-build-1.0`, commit `9bfbf24`. The address above follows `main`. |
-| Map | The spoken aisle lights up on the earlier floor plan. | Build 1.0 marks the shelf with a point and measures the next item from there. `main` then draws one eight-section floor, a walking route, and the same plan on a phone. |
-| Stock | A yes adds the line. The catalog count stays as it was. | A yes subtracts that quantity. Removing the line, or clearing the bill before payment, puts it back. |
-| Payment | The bill shows a UPI code for the total. | Say pay to open Razorpay. The bill closes only after Razorpay confirms. The shop UPI code can still be scanned. |
-| Owner desk | The floor is the whole shop. | `/admin/` edits the live catalog and the shop UPI ID. |
-| Understanding | The local catalog answers. Gemini or Grok is optional for a free-form line. | Gemini hears every turn first. A grocery this shop does not stock is named as not present. A reply Gemini accepts is remembered for when the model is offline. |
+| | Note |
+| --- | --- |
+| Round 2 | [docs/round-2.md](docs/round-2.md) |
+| Round 3 build 1.0 | [docs/build-1.0.md](docs/build-1.0.md) |
+| Round 3 build 1.1 | [docs/build-1.1.md](docs/build-1.1.md) |
 
 ## Example conversation path
 
@@ -190,10 +186,12 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 2. Say: **standard**  
    Expect: place for Aavin standard, then quantity → confirm → bill.
 
-### Path E — Unknown item
+### Path E — Item this shop does not stock
 
-1. Say: **where is the mango** or **aam kahan hai**  
-   Expect: “Mango is not present in the shop.” No fake aisle. “asdf” or “laptop” asks for an item name instead.
+1. Say: **guava** or **breadfruit**  
+   Expect: “not present in the shop.” No aisle, no quantity. “asdf” or “laptop” asks for an item name instead.
+2. Say: **where is the mango** or **aam kahan hai**  
+   Expect: mango, Fresh produce, fruits, bay 4, then how much. **aam** by itself, while a quantity or a bill is waiting, still means yes in Tamil.
 
 ### What to watch on screen
 
@@ -205,8 +203,9 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 
 Hosted on [Railway](https://railway.app) from the GitHub repo [`Abishek-Suresh/voice-shopper`](https://github.com/Abishek-Suresh/voice-shopper).
 
-- **Official shop (Round 3 build 1.0):** https://voice-shopper-next-production.up.railway.app
-- **Round 2:** https://voice-shopper-production.up.railway.app — pinned to tag `round-2`
+- **Official shop (Round 3 build 1.0):** https://voice-shopper-next-production.up.railway.app — [docs/build-1.0.md](docs/build-1.0.md)
+- **Round 2:** https://voice-shopper-production.up.railway.app — pinned to tag `round-2` — [docs/round-2.md](docs/round-2.md)
+- **Build 1.1:** the current `main` floor. Notes are in [docs/build-1.1.md](docs/build-1.1.md). No public address is listed yet.
 - **Runtime:** Docker (`Dockerfile`) or Node (`node server.js`)
 - **Port:** `3000` (set `PORT=3000` and point public networking at the same port)
 - **Secrets:** none required for the shop floor  

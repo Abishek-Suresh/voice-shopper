@@ -9,8 +9,18 @@ import { createStepCounter, poseAt } from "./public/walk.js";
 import { catalog, replaceCatalog } from "./public/catalog.js";
 import { createBudget } from "./budget.js";
 
+function atLeft() {
+  const session = createSession();
+  session.entrance = "left";
+  return session;
+}
+
 const shopper = createSession();
-const onion = resolveUtterance("vengayam", shopper);
+const doorAsk = resolveUtterance("vengayam", shopper);
+assert.match(doorAsk.en, /Left entrance or right entrance/);
+assert.equal(shopper.pending.stage, "entrance");
+const onion = resolveUtterance("left", shopper);
+assert.equal(shopper.entrance, "left");
 assert.match(onion.en, /Fresh produce/);
 assert.match(onion.en, /bay 1/);
 assert.match(onion.en, /How much/);
@@ -33,7 +43,8 @@ assert.equal(shopper.bill[0].total, 80);
 const onionRow = catalog.find((item) => item.id === "onion");
 const onionStock = onionRow.stock;
 onionRow.stock = 1;
-const shortTrip = createSession();
+const shortTrip = atLeft();
+shortTrip.entrance = "left";
 resolveUtterance("onion", shortTrip);
 const refused = resolveUtterance("5 kg", shortTrip);
 assert.equal(refused.added, null);
@@ -41,7 +52,7 @@ assert.equal(shortTrip.bill.length, 0);
 assert.equal(shortTrip.pending.stage, "qty");
 assert.match(refused.en, /Only 1 kg of Onion is left/);
 onionRow.stock = 0;
-const finishedAsk = createSession();
+const finishedAsk = atLeft();
 finishedAsk.pending = { item: onionRow, stage: "qty", amount: null };
 const finished = resolveUtterance("1 kg", finishedAsk);
 assert.match(finished.en, /Onion is out of stock/);
@@ -53,7 +64,7 @@ assert.match(told.en, /Added to the bill\. Onion is out of stock/);
 onionRow.stock = onionStock;
 
 const stale = catalog.find((item) => item.id === "onion");
-const held = createSession();
+const held = atLeft();
 held.queue = [stale];
 held.pending = {
   item: catalog.find((item) => item.id === "bread"),
@@ -66,13 +77,14 @@ assert.match(skipped.en, /out of stock/i);
 assert.equal(held.bill.some((line) => line.id === "onion"), false);
 replaceCatalog(catalog.map((item) => ({ ...item, stock: item.id === "onion" ? onionStock : item.id === "bread" ? 12 : item.stock })));
 
-const gone = resolveUtterance("I do not find papaya anywhere in the store", createSession());
+const gone = resolveUtterance("I do not find papaya anywhere in the store", atLeft());
 assert.match(gone.en, /out of stock/i);
 assert.equal(gone.say, gone.en);
 assert.equal(gone.added, null);
 assert.equal(gone.location.id, "papaya");
 
-const milk = createSession();
+const milk = atLeft();
+milk.entrance = "left";
 const ask = resolveUtterance("paal", milk);
 assert.match(ask.en, /variants/i);
 assert.match(ask.say, /எது/);
@@ -85,23 +97,23 @@ resolveUtterance("1", milk);
 resolveUtterance("aam", milk);
 assert.equal(milk.bill[0].price, 48);
 
-const papita = resolveUtterance("papita kahan hai", createSession());
+const papita = resolveUtterance("papita kahan hai", atLeft());
 assert.equal(papita.location.id, "papaya");
 assert.match(papita.say, /पपीता/);
 assert.match(papita.en, /out of stock/i);
 
-const tamater = resolveUtterance("tamater kahan hai", createSession());
+const tamater = resolveUtterance("tamater kahan hai", atLeft());
 assert.equal(tamater.location, null);
 assert.match(tamater.say, /कौनसा/);
 
-const confirm = createSession();
+const confirm = atLeft();
 confirm.language = "hi";
 confirm.pending = {
   item: { id: "papaya", name: "Papaya", price: 40, unit: "kg", byWeight: true, section: "Vegetables", aisle: "1", side: "right", position: "halfway along" },
   stage: "bill",
   amount: 1,
 };
-const slang = createSession();
+const slang = atLeft();
 slang.language = "ta";
 slang.pending = {
   item: { id: "onion", name: "Onion", price: 40, unit: "kg", byWeight: true, section: "Vegetables", aisle: "1", side: "right", position: "near the entrance" },
@@ -111,7 +123,7 @@ slang.pending = {
 const addedSlang = resolveUtterance("billil serkavum", slang);
 assert.equal(addedSlang.added.id, "onion");
 assert.match(addedSlang.en, /Added to the bill/);
-const slangAgain = createSession();
+const slangAgain = atLeft();
 slangAgain.language = "ta";
 slangAgain.pending = {
   item: { id: "onion", name: "Onion", price: 40, unit: "kg", byWeight: true, section: "Vegetables", aisle: "1", side: "right", position: "near the entrance" },
@@ -126,7 +138,7 @@ assert.equal(normalizeUtterance("bill la add pannunga", "bill"), "yes");
 assert.equal(normalizeUtterance("bilseyarthi", "bill"), "yes");
 assert.equal(normalizeUtterance("venda", "bill"), "no");
 assert.equal(normalizeUtterance("rendu kilo", "qty"), "2");
-const localYes = createSession();
+const localYes = atLeft();
 localYes.language = "ta";
 localYes.pending = {
   item: { id: "onion", name: "Onion", price: 40, unit: "kg", byWeight: true, section: "Vegetables", aisle: "1", side: "right", position: "near the entrance" },
@@ -144,12 +156,12 @@ assert.equal(addedHindi.added.id, "papaya");
 assert.match(addedHindi.en, /Added to the bill/);
 assert.equal(confirm.bill.length, 1);
 
-const hindi = resolveUtterance("doodh kahan hai", createSession());
+const hindi = resolveUtterance("doodh kahan hai", atLeft());
 assert.equal(hindi.location, null);
 assert.match(hindi.en, /variants/i);
 assert.match(hindi.say, /कौनसा/);
 
-const list = createSession();
+const list = atLeft();
 const first = resolveUtterance("pappaali, thakkali, aavin paal", list);
 assert.match(first.en, /out of stock/i);
 assert.match(first.en, /variants/i);
@@ -157,7 +169,7 @@ assert.equal(first.added, null);
 assert.equal(list.pending, null);
 assert.equal(list.openParentId, "tomato");
 
-const misheard = resolveUtterance("papali roman something", createSession());
+const misheard = resolveUtterance("papali roman something", atLeft());
 assert.equal(misheard.location.id, "papaya");
 assert.equal(misheard.added, null);
 assert.match(misheard.say, /பப்பாளி/);
@@ -165,39 +177,52 @@ assert.match(misheard.en, /out of stock/i);
 
 const spoken = resolveUtterance(
   "Pappali romba nerama thedikittu iruken aana kedaiika maatingithu",
-  createSession(),
+  atLeft(),
 );
 assert.equal(spoken.location.id, "papaya");
 assert.match(spoken.say, /இல்லை/);
 assert.match(spoken.en, /out of stock/i);
 
-const missing = resolveUtterance("xyzzy", createSession());
+const missing = resolveUtterance("xyzzy", atLeft());
 assert.match(missing.en, /item name to start with/i);
 assert.equal(missing.say, missing.en);
-assert.match(resolveUtterance("laptop", createSession()).en, /item name to start with/i);
-assert.match(resolveUtterance("toothpaste", createSession()).en, /Toothpaste is not present in the shop/i);
+assert.match(resolveUtterance("laptop", atLeft()).en, /item name to start with/i);
+assert.match(resolveUtterance("guava", atLeft()).en, /Guava is not present in the shop/i);
 
-const mango = resolveUtterance("where is the mango", createSession());
-assert.match(mango.en, /Mango is not present in the shop/i);
-assert.doesNotMatch(mango.en, /onion|tomato|banana|milk|rice|bread/i);
-assert.equal(mango.location, null);
-assert.equal(mango.added, null);
+const mango = resolveUtterance("where is the mango", atLeft());
+assert.equal(mango.location.id, "mango");
+assert.match(mango.en, /fruits/);
+assert.match(mango.en, /How much/);
 
-const hindiMangoSession = createSession();
+const kannadaMango = atLeft();
+const kannadaMangoReply = resolveUtterance("mavina hannu elli ide", kannadaMango);
+assert.equal(kannadaMango.language, "kn");
+assert.equal(kannadaMangoReply.location.id, "mango");
+assert.match(kannadaMangoReply.say, /[\u0C80-\u0CFF]/);
+
+const hindiMangoSession = atLeft();
 const hindiMango = resolveUtterance("aam kahan hai", hindiMangoSession);
-assert.match(hindiMango.en, /Mango is not present in the shop/i);
-assert.equal(hindiMango.location, null);
-assert.equal(hindiMango.added, null);
+assert.equal(hindiMango.location.id, "mango");
 assert.equal(hindiMangoSession.language, "hi");
 assert.match(hindiMango.say, /[\u0900-\u097F]/);
 
-assert.equal(resolveUtterance("breadfruit", createSession()).location, null);
-assert.match(resolveUtterance("breadfruit", createSession()).en, /not present in the shop/i);
-assert.equal(resolveUtterance("bandana", createSession()).location, null);
-assert.equal(resolveUtterance("panama", createSession()).location, null);
-assert.equal(resolveUtterance("breadboard", createSession()).location, null);
+const potato = resolveUtterance("aloo", atLeft());
+assert.equal(potato.location.id, "potato");
+assert.match(potato.en, /vegetables/);
+const toor = resolveUtterance("toor dal", atLeft());
+assert.equal(toor.location.id, "toor-dal");
+assert.match(toor.en, /bay 3/);
+const soap = resolveUtterance("sabun", atLeft());
+assert.equal(soap.location.id, "soap");
+assert.match(soap.en, /\bF\b/);
 
-const browse = resolveUtterance("what else do you have in store", createSession());
+assert.equal(resolveUtterance("breadfruit", atLeft()).location, null);
+assert.match(resolveUtterance("breadfruit", atLeft()).en, /not present in the shop/i);
+assert.equal(resolveUtterance("bandana", atLeft()).location, null);
+assert.equal(resolveUtterance("panama", atLeft()).location, null);
+assert.equal(resolveUtterance("breadboard", atLeft()).location, null);
+
+const browse = resolveUtterance("what else do you have in store", atLeft());
 assert.match(browse.en, /In this store we have/i);
 assert.match(browse.en, /Banana/);
 assert.match(browse.en, /Onion/);
@@ -206,11 +231,11 @@ assert.ok(Array.isArray(browse.shelf));
 assert.ok(browse.shelf.length >= 4);
 assert.ok(browse.shelf.some((row) => row.id === "onion"));
 
-const availableAsk = resolveUtterance("what are available in the store", createSession());
+const availableAsk = resolveUtterance("what are available in the store", atLeft());
 assert.match(availableAsk.en, /In this store we have/i);
 assert.ok(availableAsk.shelf?.length >= 4);
 
-const availableHi = createSession();
+const availableHi = atLeft();
 const availableHiReply = resolveUtterance("दुकान में क्या क्या है", availableHi);
 assert.equal(availableHi.language, "hi");
 assert.ok(availableHiReply.shelf?.length >= 4);
@@ -224,7 +249,7 @@ for (const phrase of [
   "shop mein kya kya maujood hai",
   "what are the items present in the store",
 ]) {
-  const shop = createSession();
+  const shop = atLeft();
   resolveUtterance("vengayam", shop);
   const listed = resolveUtterance(phrase, shop);
   assert.ok(listed.shelf?.length >= 4, phrase);
@@ -235,24 +260,24 @@ for (const phrase of [
     assert.match(listed.say, /[\u0900-\u097F]/, phrase);
   }
 }
-const telugu = createSession();
+const telugu = atLeft();
 const teluguReply = resolveUtterance("ullipaya ekkada undi", telugu);
 assert.equal(telugu.language, "te");
 assert.equal(teluguReply.location?.id, "onion");
 assert.match(teluguReply.say, /[\u0C00-\u0C7F]/);
 
-const kannada = createSession();
+const kannada = atLeft();
 const kannadaReply = resolveUtterance("eerulli elli ide", kannada);
 assert.equal(kannada.language, "kn");
 assert.equal(kannadaReply.location?.id, "onion");
 assert.match(kannadaReply.say, /[\u0C80-\u0CFF]/);
 
-const stillFind = createSession();
+const stillFind = atLeft();
 const onionPlace = resolveUtterance("pyaaz kahan hai", stillFind);
 assert.equal(stillFind.language, "hi");
 assert.equal(onionPlace.location?.id, "onion");
 
-const availableTaRoman = createSession();
+const availableTaRoman = atLeft();
 const availableTaReply = resolveUtterance("Enna Enna items irukku shop la", availableTaRoman);
 assert.equal(availableTaRoman.language, "ta");
 assert.ok(availableTaReply.shelf?.length >= 4);
@@ -260,7 +285,7 @@ assert.match(availableTaReply.say, /[\u0B80-\u0BFF]/);
 assert.match(availableTaReply.en, /In this store we have/i);
 
 // After Tamil, a clear English ask switches to English-only replies.
-const switchToEn = createSession();
+const switchToEn = atLeft();
 resolveUtterance("vengayam", switchToEn);
 assert.equal(switchToEn.language, "ta");
 resolveUtterance("2 kg please", switchToEn);
@@ -271,7 +296,7 @@ assert.equal(enAsk.say, enAsk.en);
 assert.doesNotMatch(enAsk.say, /[\u0B80-\u0BFF]/);
 
 // After Tamil, a Hindi ask switches the reply to Hindi. A short yes stays Tamil.
-const switchToHi = createSession();
+const switchToHi = atLeft();
 resolveUtterance("vengayam", switchToHi);
 assert.equal(switchToHi.language, "ta");
 resolveUtterance("yes", switchToHi);
@@ -281,92 +306,92 @@ assert.equal(switchToHi.language, "hi");
 assert.match(hiAsk.say, /[\u0900-\u097F]/);
 assert.doesNotMatch(hiAsk.say, /[\u0B80-\u0BFF]/);
 
-const help = resolveUtterance("help", createSession());
+const help = resolveUtterance("help", atLeft());
 assert.match(help.en, /item|what is in the store/i);
 assert.match(help.en, /onion|vengayam|pyaaz/i);
 
-const hindiGuide = createSession();
+const hindiGuide = atLeft();
 const hindiGuideReply = resolveUtterance("hindi", hindiGuide);
 assert.doesNotMatch(hindiGuideReply.en, /don't have hindi/i);
 assert.match(hindiGuideReply.en, /Speak an item|grocery|pyaaz|onion/i);
 assert.equal(hindiGuide.language, "hi");
 assert.match(hindiGuideReply.say, /[\u0900-\u097F]/);
 
-const tamilGuide = createSession();
+const tamilGuide = atLeft();
 const tamilGuideReply = resolveUtterance("speak tamil", tamilGuide);
 assert.doesNotMatch(tamilGuideReply.en, /don't have tamil/i);
 assert.equal(tamilGuide.language, "ta");
 assert.match(tamilGuideReply.say, /[\u0B80-\u0BFF]/);
 
-const englishGuide = resolveUtterance("can you speak hindi", createSession());
+const englishGuide = resolveUtterance("can you speak hindi", atLeft());
 assert.doesNotMatch(englishGuide.en, /don't have/i);
 assert.match(englishGuide.en, /UPI|aisle|item/i);
 
-const tamilScriptGuide = createSession();
+const tamilScriptGuide = atLeft();
 const tamilScriptReply = resolveUtterance("தமிழில் பேசு", tamilScriptGuide);
 assert.doesNotMatch(tamilScriptReply.en, /don't have/i);
 assert.equal(tamilScriptGuide.language, "ta");
 
-const hindiScriptGuide = createSession();
+const hindiScriptGuide = atLeft();
 const hindiScriptReply = resolveUtterance("मुझे हिंदी में बताओ", hindiScriptGuide);
 assert.doesNotMatch(hindiScriptReply.en, /don't have/i);
 assert.equal(hindiScriptGuide.language, "hi");
 
-const price = resolveUtterance("how much is onion", createSession());
+const price = resolveUtterance("how much is onion", atLeft());
 assert.match(price.en, /40 rupees/i);
 
-const stock = resolveUtterance("do you have banana", createSession());
+const stock = resolveUtterance("do you have banana", atLeft());
 assert.match(stock.en, /Yes/i);
 assert.match(stock.en, /Banana/i);
 
-const greet = resolveUtterance("hello", createSession());
+const greet = resolveUtterance("hello", atLeft());
 assert.match(greet.en, /Hi/i);
 
-const billAsk = createSession();
+const billAsk = atLeft();
 billAsk.bill.push({ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40, byWeight: true });
 const bill = resolveUtterance("what is on my bill", billAsk);
 assert.match(bill.en, /Onion/);
 assert.match(bill.en, /40/);
 
-assert.equal(detectIntent("what else do you have in store", "what else do you have in store", [], createSession()).intent, "browse");
+assert.equal(detectIntent("what else do you have in store", "what else do you have in store", [], atLeft()).intent, "browse");
 
-const emptyAsk = resolveUtterance("please", createSession());
+const emptyAsk = resolveUtterance("please", atLeft());
 assert.match(emptyAsk.en, /again|didn't catch|item name/i);
 
-const mishearTranslate = resolveUtterance("translate", createSession());
+const mishearTranslate = resolveUtterance("translate", atLeft());
 assert.doesNotMatch(mishearTranslate.en, /don't have translate/i);
 assert.match(mishearTranslate.en, /didn't catch|item name|onion|milk/i);
 
-const mishearElse = resolveUtterance("else", createSession());
+const mishearElse = resolveUtterance("else", atLeft());
 assert.doesNotMatch(mishearElse.en, /don't have else/i);
 assert.match(mishearElse.en, /In this store we have|didn't catch|item name/i);
 
-const mishearThanks = resolveUtterance("thank you", createSession());
+const mishearThanks = resolveUtterance("thank you", atLeft());
 assert.doesNotMatch(mishearThanks.en, /don't have/i);
 assert.match(mishearThanks.en, /No problem|item name|onion/i);
 
-const englishOnion = resolveUtterance("where is the onion", createSession());
+const englishOnion = resolveUtterance("where is the onion", atLeft());
 assert.equal(englishOnion.location.id, "onion");
 assert.equal(englishOnion.say, englishOnion.en);
 assert.match(englishOnion.en, /How much/);
 assert.doesNotMatch(englishOnion.say, /[\u0B80-\u0BFF\u0900-\u097F]/);
 
-const banana = resolveUtterance("banana", createSession());
+const banana = resolveUtterance("banana", atLeft());
 assert.equal(banana.location.id, "banana");
 assert.match(banana.en, /How much/);
 assert.match(banana.en, /fruits/);
 assert.match(banana.en, /bay 1/);
 assert.equal(banana.say, banana.en);
 
-const vazhai = resolveUtterance("vazhai pazham", createSession());
+const vazhai = resolveUtterance("vazhai pazham", atLeft());
 assert.equal(vazhai.location.id, "banana");
 assert.match(vazhai.say, /வாழை/);
 
-const kela = resolveUtterance("kela kahan hai", createSession());
+const kela = resolveUtterance("kela kahan hai", atLeft());
 assert.equal(kela.location.id, "banana");
 assert.match(kela.say, /केला/);
 
-const malayalam = createSession();
+const malayalam = atLeft();
 const savala = resolveUtterance("savala evide", malayalam);
 assert.equal(malayalam.language, "ml");
 assert.equal(savala.location.id, "onion");
@@ -379,11 +404,11 @@ const mlYes = resolveUtterance("aano", malayalam);
 assert.equal(mlYes.added.id, "onion");
 assert.equal(malayalam.bill[0].total, 80);
 
-const mlScript = resolveUtterance("സവാള", createSession());
+const mlScript = resolveUtterance("സവാള", atLeft());
 assert.equal(mlScript.location.id, "onion");
 assert.match(mlScript.say, /[\u0D00-\u0D7F]/);
 
-const mlGuide = createSession();
+const mlGuide = atLeft();
 const mlGuideReply = resolveUtterance("malayalam", mlGuide);
 assert.equal(mlGuide.language, "ml");
 assert.doesNotMatch(mlGuideReply.en, /don't have malayalam/i);
@@ -399,19 +424,19 @@ const longPayee = upiLink(80, "9884280622@yapl", "A".repeat(40));
 assert.ok(longPayee.length <= 80);
 assert.doesNotMatch(longPayee, /pn=/);
 
-const paidTrip = createSession();
+const paidTrip = atLeft();
 paidTrip.bill = [{ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40, sold: true, saleId: "sale", lineId: "line" }];
 const paid = resolveUtterance("I paid", paidTrip);
 assert.equal(paid.pay, true);
 assert.notEqual(paid.settled, true);
 assert.equal(paidTrip.bill.length, 1);
-assert.notEqual(resolveUtterance("paid", createSession()).pay, true);
-const stillOpen = createSession();
+assert.notEqual(resolveUtterance("paid", atLeft()).pay, true);
+const stillOpen = atLeft();
 stillOpen.bill = [{ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40 }];
 const cleared = resolveUtterance("clear the bill", stillOpen);
 assert.notEqual(cleared.settled, true);
 assert.equal(stillOpen.bill.length, 0);
-const done = createSession();
+const done = atLeft();
 done.bill = [{ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40 }];
 assert.equal(resolveUtterance("payment done", done).pay, true);
 assert.equal(done.bill.length, 1);
@@ -419,7 +444,7 @@ assert.equal(resolveUtterance("pay", done).pay, true);
 assert.equal(resolveUtterance("yes", done).pay, true);
 
 // Grams must convert to kg — never "500 kg".
-const gramSession = createSession();
+const gramSession = atLeft();
 resolveUtterance("onion", gramSession);
 const grams = resolveUtterance("500 grams", gramSession);
 assert.match(grams.en, /0\.5 kg/i);
@@ -428,47 +453,47 @@ resolveUtterance("yes", gramSession);
 assert.equal(gramSession.bill[0].amount, 0.5);
 assert.equal(gramSession.bill[0].total, 20);
 
-const totalAsk = createSession();
+const totalAsk = atLeft();
 totalAsk.bill.push({ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40, byWeight: true });
 assert.match(resolveUtterance("what is the total", totalAsk).en, /Total 40/i);
 assert.doesNotMatch(resolveUtterance("what is the total", totalAsk).en, /don't have total/i);
 
-const clearSession = createSession();
+const clearSession = atLeft();
 clearSession.bill.push({ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40, byWeight: true });
 assert.match(resolveUtterance("clear bill", clearSession).en, /Cleared the bill/i);
 assert.equal(clearSession.bill.length, 0);
 
-const removeSession = createSession();
+const removeSession = atLeft();
 removeSession.bill.push({ id: "onion", name: "Onion", amount: 1, unit: "kg", price: 40, total: 40, byWeight: true });
 removeSession.bill.push({ id: "banana", name: "Banana", amount: 1, unit: "kg", price: 48, total: 48, byWeight: true });
 assert.match(resolveUtterance("remove onion", removeSession).en, /Banana/i);
 assert.equal(removeSession.bill.length, 1);
 assert.equal(removeSession.bill[0].id, "banana");
 
-assert.doesNotMatch(resolveUtterance("who are you", createSession()).en, /don't have/i);
-assert.match(resolveUtterance("who are you", createSession()).en, /item|store|bill|UPI/i);
-assert.doesNotMatch(resolveUtterance("recommend something", createSession()).en, /don't have recommend/i);
-assert.doesNotMatch(resolveUtterance("what's the cheapest", createSession()).en, /don't have cheapest/i);
-assert.doesNotMatch(resolveUtterance("out of stock items", createSession()).en, /don't have stock/i);
-assert.match(resolveUtterance("goodbye", createSession()).en, /No problem|grocery item/i);
-assert.doesNotMatch(resolveUtterance("undefined", createSession()).en, /don't have undefined/i);
-assert.doesNotMatch(resolveUtterance("start over", createSession()).en, /don't have over/i);
-assert.match(resolveUtterance("start over", createSession()).en, /Cleared the bill/i);
+assert.doesNotMatch(resolveUtterance("who are you", atLeft()).en, /don't have/i);
+assert.match(resolveUtterance("who are you", atLeft()).en, /item|store|bill|UPI/i);
+assert.doesNotMatch(resolveUtterance("recommend something", atLeft()).en, /don't have recommend/i);
+assert.doesNotMatch(resolveUtterance("what's the cheapest", atLeft()).en, /don't have cheapest/i);
+assert.doesNotMatch(resolveUtterance("out of stock items", atLeft()).en, /don't have stock/i);
+assert.match(resolveUtterance("goodbye", atLeft()).en, /No problem|grocery item/i);
+assert.doesNotMatch(resolveUtterance("undefined", atLeft()).en, /don't have undefined/i);
+assert.doesNotMatch(resolveUtterance("start over", atLeft()).en, /don't have over/i);
+assert.match(resolveUtterance("start over", atLeft()).en, /Cleared the bill/i);
 
 // en-IN ASR often writes Tamil "paal" as Paul / pool / pearl.
-const paulPacket = createSession();
+const paulPacket = atLeft();
 const paulReply = resolveUtterance("Paul packet vaanganum", paulPacket);
 assert.equal(paulPacket.language, "ta");
 assert.equal(paulPacket.openParentId, "aavin");
 assert.match(paulReply.en, /variants|Aavin milk/i);
 assert.doesNotMatch(paulReply.en, /don't have/i);
-const pool = createSession();
+const pool = atLeft();
 resolveUtterance("pool packet", pool);
 assert.equal(pool.openParentId, "aavin");
 assert.equal(pool.language, "ta");
-assert.match(resolveUtterance("Paal packet vaanganum", createSession()).en, /Aavin milk|variants/i);
+assert.match(resolveUtterance("Paal packet vaanganum", atLeft()).en, /Aavin milk|variants/i);
 
-const repeatYes = createSession();
+const repeatYes = atLeft();
 resolveUtterance("onion", repeatYes);
 resolveUtterance("1 kg", repeatYes);
 resolveUtterance("yes", repeatYes);
@@ -491,13 +516,13 @@ clock.t += 24 * 60 * 60 * 1000;
 assert.equal(budget.snapshot().gemini.used, 0);
 assert.equal(budget.takeSpeech("shopper"), true);
 
-assert.match(resolveUtterance("missing: dragonfruit", createSession()).en, /Dragonfruit is not present in the shop/i);
+assert.match(resolveUtterance("missing: dragonfruit", atLeft()).en, /Dragonfruit is not present in the shop/i);
 noteLearned("rambutan", "missing: rambutan");
-assert.match(resolveUtterance("rambutan", createSession()).en, /Rambutan is not present in the shop/i);
+assert.match(resolveUtterance("rambutan", atLeft()).en, /Rambutan is not present in the shop/i);
 assert.equal(hearTone("please where is the onion"), "polite");
-assert.match(resolveUtterance("please where is the onion", createSession()).en, /^Of course\./);
-assert.match(resolveUtterance("jaldi onion dikhao", createSession()).en, /^Right away\./);
-assert.match(resolveUtterance("not an item", createSession()).en, /item name to start with/i);
+assert.match(resolveUtterance("please where is the onion", atLeft()).en, /^Of course\./);
+assert.match(resolveUtterance("jaldi onion dikhao", atLeft()).en, /^Right away\./);
+assert.match(resolveUtterance("not an item", atLeft()).en, /item name to start with/i);
 assert.equal(needsAssist(10, { en: "Say the item again." }, "onion"), true);
 assert.equal(needsAssist(24, { en: "Give me an item name to start with, like onion, milk, or rice." }, "asdf"), true);
 assert.equal(needsAssist(50, { en: "Onion is in Vegetables. How much do you need?" }, "onion"), false);
@@ -511,18 +536,18 @@ assert.equal(restoredBudget.snapshot().grok.used, 1);
 fs.rmSync(budgetFile, { force: true });
 
 const family = [
-  { id: "curd", parentId: null, name: "Curd", aliases: ["curd"], variant: null, section: "Dairy", aisle: "4", side: "left", position: "front", price: null, unit: "pack", byWeight: false, stock: null },
-  { id: "curd-milky", parentId: "curd", name: "Milky Mist", aliases: ["milky mist"], variant: null, section: "Dairy", aisle: "4", side: "left", position: "front", price: null, unit: "pack", byWeight: false, stock: null },
-  { id: "curd-plain", parentId: "curd-milky", name: "Milky Mist plain", aliases: ["plain"], variant: "plain", section: "Dairy", aisle: "4", side: "left", position: "front", price: 40, unit: "pack", byWeight: false, stock: 10 },
-  { id: "curd-low", parentId: "curd-milky", name: "Milky Mist low fat", aliases: ["low fat"], variant: "low fat", section: "Dairy", aisle: "4", side: "left", position: "front", price: 45, unit: "pack", byWeight: false, stock: 8 },
+  { id: "kefir", parentId: null, name: "Kefir", aliases: ["kefir"], variant: null, section: "Dairy", aisle: "4", side: "left", position: "front", price: null, unit: "pack", byWeight: false, stock: null },
+  { id: "kefir-milky", parentId: "kefir", name: "Milky Mist", aliases: ["milky mist"], variant: null, section: "Dairy", aisle: "4", side: "left", position: "front", price: null, unit: "pack", byWeight: false, stock: null },
+  { id: "kefir-plain", parentId: "kefir-milky", name: "Milky Mist plain", aliases: ["plain"], variant: "plain", section: "Dairy", aisle: "4", side: "left", position: "front", price: 40, unit: "pack", byWeight: false, stock: 10 },
+  { id: "kefir-low", parentId: "kefir-milky", name: "Milky Mist low fat", aliases: ["low fat"], variant: "low fat", section: "Dairy", aisle: "4", side: "left", position: "front", price: 45, unit: "pack", byWeight: false, stock: 8 },
 ];
 catalog.push(...family);
-const curd = createSession();
-const curdAsk = resolveUtterance("curd", curd);
-assert.equal(curd.openParentId, "curd-milky");
+const curd = atLeft();
+const curdAsk = resolveUtterance("kefir", curd);
+assert.equal(curd.openParentId, "kefir-milky");
 assert.match(curdAsk.en, /plain/);
 assert.match(curdAsk.en, /low fat/);
-assert.equal(resolveUtterance("plain", curd).location.id, "curd-plain");
+assert.equal(resolveUtterance("plain", curd).location.id, "kefir-plain");
 for (const row of family) {
   const index = catalog.findIndex((item) => item.id === row.id);
   if (index >= 0) catalog.splice(index, 1);
@@ -555,15 +580,20 @@ assert.equal(counter.push(14, 400), true);
 assert.equal(counter.push(14, 500), false);
 assert.equal(counter.push(9, 800), false);
 assert.equal(counter.push(15, 1200), true);
-const here = resolveUtterance("I'm at staples", createSession());
+const here = resolveUtterance("I'm at staples", atLeft());
 assert.equal(here.here.name, "staples");
 assert.equal(here.location, null);
 const walked = createSession();
 resolveUtterance("onion", walked);
 const resetMap = resolveUtterance("start from the entrance", walked);
 assert.equal(resetMap.fromEntrance, true);
-assert.equal(walked.pending, null);
-assert.notEqual(resolveUtterance("near the entrance", createSession()).fromEntrance, true);
+assert.equal(walked.pending.stage, "entrance");
+const fromRight = resolveUtterance("right", walked);
+assert.equal(walked.entrance, "right");
+assert.match(fromRight.en, /right entrance/);
+const rightRoute = routeTo(riceItem, { x: 968, y: 590 });
+assert.deepEqual(rightRoute.points[0], [968, 590]);
+assert.notEqual(resolveUtterance("near the entrance", atLeft()).fromEntrance, true);
 console.log("resolve checks passed");
 await import("./route-test.mjs");
 await import("./services/admin-test.mjs");

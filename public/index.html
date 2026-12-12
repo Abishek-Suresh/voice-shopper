@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2f0eb">
   <title>Voice shopper</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10,11 +11,15 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <div class="atmosphere" aria-hidden="true"></div>
+  <a class="skip" href="#floor">Skip to the store map</a>
+  <div class="atmosphere" aria-hidden="true">
+    <div class="atmosphere-far"></div>
+    <div class="atmosphere-near"></div>
+  </div>
   <main>
     <header class="top">
       <div class="brand-block">
-        <h1 class="brand">Voice shopper</h1>
+        <h1 class="brand" translate="no">Voice shopper</h1>
         <p class="tagline">Speak the list. Walk the aisle.</p>
       </div>
       <div class="status-board">
@@ -51,7 +56,7 @@
           <p class="label">Store map</p>
           <p class="plan-note" id="plan-note">Top-down floor plan</p>
         </div>
-        <p class="map-scroll-hint">Same floor. Slide sideways to see every aisle.</p>
+        <p class="map-scroll-hint">Same floor. Turn sideways to see every aisle, or slide.</p>
         <div class="floor" id="floor"></div>
         <div class="place-board">
           <p id="place-name">Waiting for an item</p>

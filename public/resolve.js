@@ -1,5 +1,6 @@
 import { catalog, childrenOf, sellable } from "./catalog.js";
-import { herePoint } from "./floor.js";
+import { floorSections, floorSpoken } from "./catalog-floor.js";
+import { entranceSide, herePoint } from "./floor.js";
 import { groceryName } from "./groceries.js";
 import { learnedBlocks } from "./learned.js";
 
@@ -39,7 +40,7 @@ export function languageOf(text) {
   if (/\b(ullipaya|ullipaaya|erragadda|paalu|biyyam|boppayi|boppai|aratipandu|ekkada|avunu|telugu)\b/.test(value)) {
     return "te";
   }
-  if (/\b(eerulli|irulli|neerulli|haalu|akki|balehannu|houdu|haudu|angadi|kannada)\b/.test(value)) {
+  if (/\b(eerulli|irulli|neerulli|haalu|akki|balehannu|hannu|mavina|elli|ide|houdu|haudu|angadi|kannada)\b/.test(value)) {
     return "kn";
   }
   // Romanized Tamil cues — include enna/irukku/shop la (ASR never writes Tamil script).
@@ -378,6 +379,7 @@ const spokenName = {
   banana: { ta: "வாழைப்பழம்", hi: "केला", ml: "വാഴപ്പഴം", te: "అరటిపండు", kn: "ಬಾಳೆಹಣ್ಣು" },
   rice: { ta: "அரிசி", hi: "चावल", ml: "അരി", te: "బియ్యం", kn: "ಅಕ್ಕಿ" },
   bread: { ta: "பிரட்", hi: "ब्रेड", ml: "ബ്രെഡ്", te: "బ్రెడ్", kn: "ಬ್ರೆಡ್" },
+  ...floorSpoken,
 };
 
 const spokenSection = {
@@ -387,6 +389,7 @@ const spokenSection = {
   Staples: { ta: "மளிகை", hi: "राशन", ml: "അരി ധാന്യങ്ങൾ", te: "సరుకులు", kn: "ದಿನಸಿ" },
   Bakery: { ta: "பேக்கரி", hi: "बेकरी", ml: "ബേക്കറി", te: "బేకరీ", kn: "ಬೇಕರಿ" },
   "Packaged foods": { ta: "பேக்கரி", hi: "पैक्ड फूड", ml: "പായ്ക്ക് ഭക്ഷണം", te: "ప్యాక్ ఫుడ్", kn: "ಪ್ಯಾಕ್ ಆಹಾರ" },
+  ...floorSections,
 };
 
 const spokenSide = {
@@ -1240,7 +1243,12 @@ export function detectIntent(raw, text, hits, session) {
   if (/^not an item$/.test(spoken) || /^not an item$/.test(normalized)) return { intent: "unclear", entities: {} };
   const missing = spoken.match(/^missing:\s+(.+)$/) || normalized.match(/^missing:\s+(.+)$/);
   if (missing) return { intent: "unknown_item", entities: { name: missing[1].trim(), trusted: true } };
-  if (isFromEntrance(spoken) || isFromEntrance(normalized)) return { intent: "from_entrance", entities: {} };
+  if ((isFromEntrance(spoken) || isFromEntrance(normalized)) && !found.length) {
+    return { intent: "from_entrance", entities: { side: entranceSide(spoken) || entranceSide(normalized) } };
+  }
+  if (session?.pending?.stage === "entrance") {
+    return { intent: "pending_answer", entities: {} };
+  }
   const here = herePoint(raw);
   if (here) return { intent: "here", entities: here };
   if (isClearBill(spoken) || isClearBill(normalized)) return { intent: "clear_bill", entities: {} };
@@ -1437,7 +1445,37 @@ function lineFor(item, qty) {
 }
 
 export function createSession() {
-  return { language: "en", openParentId: null, queue: [], bill: [], pending: null };
+  return { language: "en", openParentId: null, queue: [], bill: [], pending: null, entrance: null, stand: null };
+}
+
+function entranceQuestion(lang) {
+  const en = "Left entrance or right entrance?";
+  if (lang === "ta") return { say: "இடது வாசலா, வலது வாசலா?", en, location: null, added: null, askEntrance: true };
+  if (lang === "hi") return { say: "बायाँ दरवाज़ा या दायाँ दरवाज़ा?", en, location: null, added: null, askEntrance: true };
+  if (lang === "ml") return { say: "ഇടത് വാതിലോ, വലത് വാതിലോ?", en, location: null, added: null, askEntrance: true };
+  if (lang === "te") return { say: "ఎడమ ద్వారమా, కుడి ద్వారమా?", en, location: null, added: null, askEntrance: true };
+  if (lang === "kn") return { say: "ಎಡ ಬಾಗಿಲಾ, ಬಲ ಬಾಗಿಲಾ?", en, location: null, added: null, askEntrance: true };
+  return { say: en, en, location: null, added: null, askEntrance: true };
+}
+
+function doorStart(side, lang) {
+  const which = side === "right" ? "right" : "left";
+  const en = `Starting from the ${which} entrance.`;
+  if (lang === "ta") return { say: which === "right" ? "வலது வாசலிலிருந்து ஆரம்பிக்கிறேன்." : "இடது வாசலிலிருந்து ஆரம்பிக்கிறேன்.", en, location: null, added: null, fromEntrance: true, entrance: which };
+  if (lang === "hi") return { say: which === "right" ? "दाएँ दरवाज़े से शुरू करते हैं." : "बाएँ दरवाज़े से शुरू करते हैं.", en, location: null, added: null, fromEntrance: true, entrance: which };
+  if (lang === "ml") return { say: which === "right" ? "വലത് വാതിലിൽ നിന്ന് തുടങ്ങാം." : "ഇടത് വാതിലിൽ നിന്ന് തുടങ്ങാം.", en, location: null, added: null, fromEntrance: true, entrance: which };
+  if (lang === "te") return { say: which === "right" ? "కుడి ద్వారం నుంచి మొదలు పెడతాం." : "ఎడమ ద్వారం నుంచి మొదలు పెడతాం.", en, location: null, added: null, fromEntrance: true, entrance: which };
+  if (lang === "kn") return { say: which === "right" ? "ಬಲ ಬಾಗಿಲಿನಿಂದ ಆರಂಭಿಸೋಣ." : "ಎಡ ಬಾಗಿಲಿನಿಂದ ಆರಂಭಿಸೋಣ.", en, location: null, added: null, fromEntrance: true, entrance: which };
+  return { say: en, en, location: null, added: null, fromEntrance: true, entrance: which };
+}
+
+function noteDoor(session, raw, text) {
+  const side = entranceSide(raw) || entranceSide(text);
+  if (side) session.entrance = side;
+}
+
+function needsDoor(session) {
+  return !session.entrance && !(session.stand && Number.isFinite(session.stand.x));
 }
 
 function quantityQuestion(item, lang) {
@@ -1572,13 +1610,6 @@ function resolveCore(raw, session) {
   const text = hear(raw);
   const detected = languageOf(raw);
   const looking = isFindAsk(clean(raw)) || isPriceAsk(clean(raw)) || isStockAsk(clean(raw));
-  // Never treat "aam kahan hai" / "where is X" as a bill yes.
-  const shortAnswer = !looking && (
-    /^(yes|yeah|yep|ok|okay|no|nope|haan|han|aam|ama|seri|sari|aano|athe|venda|vendam|illa|nahi|nahin|\d+(?:\.\d+)?(?:\s*(?:kg|kilo|litre|liter|l|pack))?)$/i.test(clean(raw))
-    || spokenAmount(text) != null
-    || isYes(text)
-    || isNo(text)
-  );
   // Follow the shopper: regional sticks for short yes/qty, but a clear English ask switches to English.
   if (isRegional(detected)) {
     session.language = detected;
@@ -1593,10 +1624,12 @@ function resolveCore(raw, session) {
   }
 
   const hits = mapHits(findHits(text || raw));
+  noteDoor(session, raw, text || raw);
   const intent = detectIntent(raw, text || raw, hits, session);
 
   if (intent.intent === "here") {
     const spot = intent.entities;
+    if (spot.entrance) session.entrance = spot.entrance;
     const guided = session.pending?.item;
     const en = guided
       ? `You're at ${spot.name}. ${guided.name} is still ${guided.section}, bay ${guided.bay || guided.position}.`
@@ -1604,11 +1637,17 @@ function resolveCore(raw, session) {
     return { say: en, en, location: null, added: null, here: spot };
   }
 
+  if (session.pending?.stage === "entrance" && intent.intent !== "from_entrance") {
+    return answerPending(session, text || raw, lang);
+  }
+
   if (session.pending?.stage === "qty" || session.pending?.stage === "bill") {
+    // A one-word yes such as Tamil "aam" confirms the open item. A longer ask,
+    // including "aam kahan hai", is allowed to change the subject.
+    const bareReply = !looking && /^(yes|yeah|yep|ok|okay|no|nope|haan|han|aam|ama|seri|sari|aano|athe|venda|vendam|illa|nahi|nahin|\d+(?:\.\d+)?(?:\s*(?:kg|kilo|litre|liter|l|pack))?)$/i.test(clean(raw));
+    if (bareReply || spokenAmount(text) != null) return answerPending(session, text, lang);
     if (["browse", "help", "greet", "aside", "bill", "pay", "paid", "cancel", "clear_bill", "remove", "find", "unknown_item", "from_entrance"].includes(intent.intent)) {
       session.pending = null;
-    } else if (intent.intent === "pending_answer" || shortAnswer || spokenAmount(text) != null || (!looking && (isYes(text) || isNo(text)))) {
-      return answerPending(session, text, lang);
     } else {
       // Mishears like "translate" while waiting for qty/yes — keep the pending ask.
       return answerPending(session, text, lang);
@@ -1675,16 +1714,18 @@ function resolveCore(raw, session) {
     };
   }
   if (intent.intent === "from_entrance") {
-    session.pending = null;
     session.openParentId = null;
     session.queue = [];
-    const en = "Starting from the entrance.";
-    if (lang === "ta") return { say: "வாசலிலிருந்து ஆரம்பிக்கிறேன்.", en, location: null, added: null, fromEntrance: true };
-    if (lang === "hi") return { say: "दरवाज़े से शुरू करते हैं.", en, location: null, added: null, fromEntrance: true };
-    if (lang === "ml") return { say: "വാതിലിൽ നിന്ന് തുടങ്ങാം.", en, location: null, added: null, fromEntrance: true };
-    if (lang === "te") return { say: "ద్వారం నుంచి మొదలు పెడతాం.", en, location: null, added: null, fromEntrance: true };
-    if (lang === "kn") return { say: "ಬಾಗಿಲಿನಿಂದ ಆರಂಭಿಸೋಣ.", en, location: null, added: null, fromEntrance: true };
-    return { say: en, en, location: null, added: null, fromEntrance: true };
+    const side = intent.entities.side || session.entrance;
+    if (!side) {
+      session.pending = { stage: "entrance", item: null, resume: "reset" };
+      session.stand = null;
+      return { ...entranceQuestion(lang), fromEntrance: true };
+    }
+    session.entrance = side;
+    session.pending = null;
+    session.stand = null;
+    return doorStart(side, lang);
   }
   if (intent.intent === "greet") return greetLine(lang);
   if (intent.intent === "aside") return asideLine(lang);
@@ -1728,6 +1769,10 @@ function resolveCore(raw, session) {
     if (chosen && sellable(chosen)) {
       session.openParentId = null;
       if (!inStock(chosen)) return outOfStock(chosen, lang);
+      if (needsDoor(session)) {
+        session.pending = { stage: "entrance", item: chosen, resume: "place" };
+        return entranceQuestion(lang);
+      }
       session.pending = holdForQuantity(chosen);
       return quantityQuestion(chosen, lang);
     }
@@ -1756,6 +1801,24 @@ function resolveCore(raw, session) {
 function answerPending(session, text, lang) {
   const pending = session.pending;
   const item = pending.item;
+  if (pending.stage === "entrance") {
+    const side = entranceSide(text);
+    if (!side) return entranceQuestion(lang);
+    session.entrance = side;
+    if (!item) {
+      session.pending = null;
+      return doorStart(side, lang);
+    }
+    session.pending = holdForQuantity(item);
+    const ask = quantityQuestion(item, lang);
+    const door = doorStart(side, lang);
+    return {
+      ...ask,
+      say: `${door.say} ${ask.say}`,
+      en: `${door.en} ${ask.en}`,
+      entrance: side,
+    };
+  }
   if (isNo(text) && !mangledBillYes(text)) {
     session.pending = null;
     const skipped = {
@@ -1863,6 +1926,17 @@ function drain(session, lang, last = null) {
         en: `${empty.en} ${next.en}`,
         location: item,
         added: next.added,
+      };
+    }
+    if (needsDoor(session)) {
+      session.pending = { stage: "entrance", item, resume: "place" };
+      const ask = entranceQuestion(lang);
+      if (!last) return ask;
+      return {
+        ...ask,
+        say: `${addedLine(lang)} ${ask.say}`,
+        en: `${addedLine("en")} ${ask.en}`,
+        added: last.added,
       };
     }
     session.pending = holdForQuantity(item);

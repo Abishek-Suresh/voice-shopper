@@ -1,3 +1,5 @@
+import { floorItems } from "./catalog-floor.js";
+
 export const catalog = [
   {
     id: "aavin",
@@ -216,6 +218,7 @@ export const catalog = [
     byWeight: false,
     stock: 12,
   },
+  ...floorItems,
 ];
 
 export function replaceCatalog(rows) {

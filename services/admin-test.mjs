@@ -109,7 +109,7 @@ assert.equal(after.body.items.some((item) => item.id === "jaggery"), false);
 const parent = await request(gatewayPort, "/api/catalog/items", {
   method: "POST",
   token: login.body.token,
-  body: { name: "Curd", section: "Dairy", aisle: "4", price: "", stock: "" },
+  body: { name: "Kefir", section: "Dairy", aisle: "4", price: "", stock: "" },
 });
 assert.equal(parent.status, 201);
 const brand = await request(gatewayPort, "/api/catalog/items", {
@@ -260,7 +260,8 @@ delete process.env.SHOP_PAYEE;
 
 const page = await request(gatewayPort, "/admin/");
 assert.equal(page.status, 200);
-assert.match(page.raw, /Owner login/);
+assert.match(page.raw, /Welcome back/);
+assert.match(page.raw, />Login</);
 assert.match(page.raw, /Shop UPI/);
 
 await new Promise((resolve) => gateway.close(resolve));

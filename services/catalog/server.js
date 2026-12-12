@@ -165,6 +165,8 @@ function normalize(body, current) {
     unit: String(body.unit ?? current?.unit ?? "piece"),
     byWeight: body.byWeight == null ? Boolean(current?.byWeight) : Boolean(body.byWeight),
     stock: Number.isFinite(stock) ? stock : null,
+    category: String(body.category ?? current?.category ?? ""),
+    bay: optionalNumber(body.bay, current?.bay),
   };
 }
 

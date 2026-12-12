@@ -18,6 +18,9 @@ dns.setDefaultResultOrder("ipv4first");
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "public");
 const port = Number(process.env.PORT || 3000);
+const themeNames = new Set(["cafe", "paper", "coral"]);
+const theme = themeNames.has(process.env.THEME) ? process.env.THEME : "";
+const themeColor = { cafe: "#f2f0eb", paper: "#faf9f5", coral: "#ffffff" };
 
 function loadEnvFile() {
   let text = "";
@@ -41,6 +44,7 @@ loadEnvFile();
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
@@ -876,7 +880,15 @@ const server = http.createServer((req, res) => {
       return;
     }
     const ext = path.extname(filePath);
-    send(res, 200, data, types[ext] || "application/octet-stream");
+    let body = data;
+    if (theme && ext === ".html") {
+      let html = data.toString("utf8");
+      html = html.replace("<body>", `<body data-theme="${theme}">`);
+      html = html.replace(/<meta name="theme-color" content="[^"]*">/, `<meta name="theme-color" content="${themeColor[theme]}">`);
+      html = html.replace("</head>", `<link rel="stylesheet" href="/themes/${theme}.css">\n</head>`);
+      body = Buffer.from(html);
+    }
+    send(res, 200, body, types[ext] || "application/octet-stream");
   });
 });
 

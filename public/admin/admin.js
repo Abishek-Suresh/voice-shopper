@@ -1,8 +1,11 @@
+import autoAnimate from "../vendor/auto-animate.js";
+
 const tokenKey = "voice-shopper-owner";
 const login = document.querySelector("#login");
 const desk = document.querySelector("#desk");
 const logout = document.querySelector("#logout");
-const rows = document.querySelector("#rows");
+const groupsEl = document.querySelector("#groups");
+autoAnimate(groupsEl, { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
 const form = document.querySelector("#item-form");
 const formTitle = document.querySelector("#form-title");
 const save = document.querySelector("#save");
@@ -44,8 +47,125 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 }
 
+const categories = [
+  { id: "vegetables", label: "Vegetables", section: "Fresh produce", aisle: "vegetables", side: "display", unit: "kg", byWeight: true },
+  { id: "fruits", label: "Fruits", section: "Fresh produce", aisle: "fruits", side: "display", unit: "kg", byWeight: true },
+  { id: "leafy", label: "Leafy vegetables and herbs", section: "Fresh produce", aisle: "vegetables", side: "display", unit: "kg", byWeight: true },
+  { id: "fresh-other", label: "Other fresh produce", section: "Fresh produce", aisle: "vegetables", side: "display", unit: "kg", byWeight: true },
+  { id: "milk", label: "Milk", section: "Dairy", aisle: "fridge", side: "fridge", unit: "litre", byWeight: false },
+  { id: "curd", label: "Curd and yoghurt", section: "Dairy", aisle: "fridge", side: "fridge", unit: "pack", byWeight: false },
+  { id: "butter", label: "Butter and cheese", section: "Dairy", aisle: "fridge", side: "fridge", unit: "pack", byWeight: false },
+  { id: "dairy-other", label: "Other dairy", section: "Dairy", aisle: "fridge", side: "fridge", unit: "pack", byWeight: false },
+  { id: "ice-cream", label: "Ice cream", section: "Dairy", aisle: "fridge", side: "fridge", unit: "pack", byWeight: false },
+  { id: "frozen", label: "Frozen foods", section: "Dairy", aisle: "fridge", side: "fridge", unit: "pack", byWeight: false },
+  { id: "groceries", label: "General groceries", section: "General Groceries", aisle: "A", side: "east side", unit: "kg", byWeight: true },
+  { id: "packaged", label: "Packaged foods", section: "Packaged foods", aisle: "B", side: "east side", unit: "pack", byWeight: false },
+  { id: "drinks", label: "Beverages", section: "Beverages", aisle: "C", side: "east side", unit: "pack", byWeight: false },
+  { id: "snacks", label: "Snacks", section: "Snacks", aisle: "D", side: "east side", unit: "pack", byWeight: false },
+  { id: "staples", label: "Staples", section: "Staples", aisle: "E", side: "east side", unit: "kg", byWeight: true },
+  { id: "personal", label: "Personal care", section: "Personal Care", aisle: "F", side: "east side", unit: "pack", byWeight: false },
+  { id: "home", label: "Home care", section: "Home Care", aisle: "G", side: "east side", unit: "pack", byWeight: false },
+  { id: "household", label: "Household goods", section: "Household Goods", aisle: "H", side: "east side", unit: "piece", byWeight: false },
+];
+
+const categoryById = {
+  onion: "vegetables", tomato: "vegetables", "tomato-country": "vegetables", "tomato-bangalore": "vegetables",
+  potato: "vegetables", carrot: "vegetables", beans: "vegetables", cabbage: "vegetables", cauliflower: "vegetables", brinjal: "vegetables",
+  banana: "fruits", papaya: "fruits", apple: "fruits", orange: "fruits", grapes: "fruits", mango: "fruits", pomegranate: "fruits", watermelon: "fruits", lemon: "fruits",
+  spinach: "leafy", coriander: "leafy", mint: "leafy", "curry-leaves": "leafy", lettuce: "leafy",
+  ginger: "fresh-other", garlic: "fresh-other", "green-chilli": "fresh-other", coconut: "fresh-other",
+  milk: "milk", aavin: "milk", "aavin-standard": "milk", "aavin-toned": "milk", "aavin-slim": "milk",
+  "full-cream": "milk", "double-toned": "milk", "skimmed-milk": "milk", "flavoured-milk": "milk",
+  curd: "curd", "greek-yoghurt": "curd", "flavoured-yoghurt": "curd", buttermilk: "curd", lassi: "curd",
+  "salted-butter": "butter", "unsalted-butter": "butter", "cheese-slices": "butter", "cheese-block": "butter", "cream-cheese": "butter",
+  paneer: "dairy-other", "fresh-cream": "dairy-other", ghee: "dairy-other", "condensed-milk": "dairy-other",
+  "ice-cream-family": "ice-cream", "ice-cream-cone": "ice-cream", "ice-cream-cup": "ice-cream", kulfi: "ice-cream",
+  "frozen-peas": "frozen", "frozen-corn": "frozen", "frozen-vegetables": "frozen", "frozen-snacks": "frozen",
+  wheat: "groceries", millets: "groceries", "toor-dal": "groceries", "moong-dal": "groceries", "chana-dal": "groceries", "cooking-oil": "groceries",
+  bread: "packaged", cereal: "packaged", biscuit: "packaged", oats: "packaged",
+  tea: "drinks", juice: "drinks", "soft-drink": "drinks", water: "drinks",
+  chips: "snacks", namkeen: "snacks", cookies: "snacks", sweets: "snacks",
+  rice: "staples", sugar: "staples", salt: "staples", atta: "staples", turmeric: "staples", pickle: "staples",
+  soap: "personal", shampoo: "personal", toothpaste: "personal", "sanitary-napkin": "personal",
+  detergent: "home", "dish-soap": "home", "floor-cleaner": "home", "air-freshener": "home",
+  cooker: "household", "storage-box": "household", ladle: "household", "paper-plates": "household",
+};
+
 function field(name) {
   return form.elements[name];
+}
+
+function customCategories() {
+  const known = new Set(categories.map((row) => row.id));
+  const found = [];
+  for (const item of items) {
+    const id = String(item.category || "").trim();
+    if (!id || known.has(id) || id === "more" || id === "__new__") continue;
+    if (found.some((row) => row.id.toLowerCase() === id.toLowerCase())) continue;
+    found.push({ id, label: id });
+  }
+  found.sort((a, b) => a.label.localeCompare(b.label));
+  return found;
+}
+
+function categoryOf(item) {
+  let cursor = item;
+  const seen = new Set();
+  while (cursor && !seen.has(cursor.id)) {
+    seen.add(cursor.id);
+    const stored = String(cursor.category || "").trim();
+    if (stored && stored !== "more" && stored !== "__new__") return stored;
+    if (categoryById[cursor.id]) return categoryById[cursor.id];
+    cursor = items.find((row) => row.id === cursor.parentId);
+  }
+  return "more";
+}
+
+function fillCategoryOptions(selected = "") {
+  const select = field("category");
+  const choices = [
+    ["", "Choose a category"],
+    ...categories.map((row) => [row.id, row.label]),
+    ...customCategories().map((row) => [row.id, row.label]),
+    ["__new__", "New category…"],
+  ];
+  select.replaceChildren(...choices.map(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    return option;
+  }));
+  select.value = choices.some(([value]) => value === selected) ? selected : "";
+}
+
+function syncNewCategory() {
+  const creating = field("category").value === "__new__";
+  const row = document.querySelector("#new-category");
+  row.hidden = !creating;
+  field("categoryName").required = creating;
+  if (!creating) field("categoryName").value = "";
+}
+
+function chosenCategory() {
+  const chosen = field("category").value;
+  if (chosen !== "__new__") return chosen;
+  const typed = field("categoryName").value.trim().replace(/\s+/g, " ");
+  if (!typed) return "";
+  const known = categories.find((row) => row.id === typed.toLowerCase() || row.label.toLowerCase() === typed.toLowerCase());
+  if (known) return known.id;
+  const existing = customCategories().find((row) => row.label.toLowerCase() === typed.toLowerCase());
+  return existing ? existing.id : typed;
+}
+
+function applyCategory(id) {
+  const category = categories.find((row) => row.id === id);
+  const sample = category || items.find((item) => item.category === id);
+  if (!sample) return;
+  field("section").value = sample.section || "";
+  field("aisle").value = sample.aisle || "";
+  field("side").value = sample.side || "";
+  field("unit").value = sample.unit || "";
+  field("byWeight").checked = Boolean(sample.byWeight);
 }
 
 function kidsOf(id) {
@@ -145,6 +265,8 @@ function setFamily(on) {
 function fill(item) {
   field("id").value = item?.id || "";
   field("name").value = item?.name || "";
+  fillCategoryOptions(item ? categoryOf(item) : "");
+  syncNewCategory();
   field("section").value = item?.section || "";
   field("aisle").value = item?.aisle || "";
   field("side").value = item?.side || "";
@@ -171,6 +293,7 @@ function payload() {
   return {
     id: field("id").value,
     name: field("name").value,
+    category: chosenCategory(),
     section: field("section").value,
     aisle: field("aisle").value,
     side: field("side").value,
@@ -213,6 +336,7 @@ async function upsert(body) {
 
 function placeOf(parent) {
   return {
+    category: parent.category,
     section: parent.section,
     aisle: parent.aisle,
     side: parent.side,
@@ -352,20 +476,53 @@ async function loadShop() {
 async function loadItems() {
   const payloadItems = await api("/api/catalog/items");
   items = payloadItems.items || [];
-  const drawn = [];
+  const open = new Set([...groupsEl.querySelectorAll("details[open]")].map((node) => node.dataset.category));
+  const listed = [...categories, ...customCategories(), { id: "more", label: "More" }];
+  const buckets = new Map(listed.map((category) => [category.id, []]));
   const linked = new Set();
   const mark = (item) => {
     linked.add(item.id);
     for (const kid of kidsOf(item.id)) mark(kid);
   };
-  for (const item of items.filter((row) => !row.parentId)) {
+  const take = (item) => {
+    const drawn = [];
     renderTree(item, 0, drawn);
+    buckets.get(categoryOf(item)).push(...drawn);
     mark(item);
-  }
+  };
+  for (const item of items.filter((row) => !row.parentId)) take(item);
   for (const item of items) {
-    if (!linked.has(item.id)) drawn.push(renderRow(item, 0));
+    if (!linked.has(item.id)) buckets.get(categoryOf(item)).push(renderRow(item, 0));
   }
-  rows.replaceChildren(...drawn);
+  groupsEl.replaceChildren();
+  for (const category of listed) {
+    const drawn = buckets.get(category.id);
+    if (!drawn.length) continue;
+    const details = document.createElement("details");
+    details.className = "group";
+    details.dataset.category = category.id;
+    details.open = open.has(category.id);
+    const summary = document.createElement("summary");
+    summary.innerHTML = `${escapeHtml(category.label)} <span>${drawn.length}</span>`;
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+    const table = document.createElement("table");
+    table.innerHTML = "<thead><tr><th>Item</th><th>Aisle</th><th>Price</th><th>Stock</th><th></th></tr></thead>";
+    const body = document.createElement("tbody");
+    body.append(...drawn);
+    table.append(body);
+    wrap.append(table);
+    details.append(summary, wrap);
+    groupsEl.append(details);
+  }
+  const selected = field("category").value;
+  const typed = field("categoryName").value;
+  fillCategoryOptions(selected);
+  if (selected === "__new__") {
+    field("category").value = "__new__";
+    syncNewCategory();
+    field("categoryName").value = typed;
+  }
 }
 
 document.querySelector("#login-form").addEventListener("submit", async (event) => {
@@ -406,6 +563,11 @@ shopForm.addEventListener("submit", async (event) => {
   }
 });
 
+field("category").addEventListener("change", () => {
+  syncNewCategory();
+  if (field("category").value !== "__new__") applyCategory(field("category").value);
+});
+
 field("hasVariants").addEventListener("change", () => {
   setFamily(field("hasVariants").checked);
   if (field("hasVariants").checked && !brands.children.length) brands.append(brandBlock());
@@ -443,3 +605,36 @@ if (token()) {
     await loadItems();
   }).catch(() => showDesk(false));
 }
+
+function startDepth() {
+  const far = document.querySelector(".atmosphere-far");
+  const near = document.querySelector(".atmosphere-near");
+  if (!far || !near) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const fine = matchMedia("(pointer: fine)").matches;
+  let px = 0;
+  let py = 0;
+  let scroll = 0;
+  let frame = 0;
+  const draw = () => {
+    frame = 0;
+    far.style.transform = `translate3d(${scroll * -36 + px * -18}px, ${scroll * -24 + py * -12}px, 0)`;
+    near.style.transform = `translate3d(${scroll * -70 + px * -36}px, ${scroll * -48 + py * -22}px, 0)`;
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(draw);
+  };
+  if (fine) {
+    window.addEventListener("pointermove", (event) => {
+      px = event.clientX / innerWidth - 0.5;
+      py = event.clientY / innerHeight - 0.5;
+      schedule();
+    }, { passive: true });
+  }
+  window.addEventListener("scroll", () => {
+    scroll = Math.min(1, window.scrollY / 520);
+    schedule();
+  }, { passive: true });
+}
+
+startDepth();
