@@ -2,9 +2,31 @@
 
 Voice Shopper is a voice kiosk for a supermarket aisle. The shopper speaks. The browser turns that into text. A catalog-only policy engine answers with a place, a stock line, a quantity question, or a bill step. Prices, aisles, and stock are never invented.
 
-Two processes can serve the same pages.
+This file describes the latest build, Round 3 build 1.1. Each version also has its own note, including how that version is built and what changed:
 
-- `node server.js` is the kiosk. It serves `public/` and the voice APIs. It has no owner login.
+| Version | Note |
+| --- | --- |
+| Round 2 | [docs/round-2.md](docs/round-2.md) |
+| Round 3 build 1.0 | [docs/build-1.0.md](docs/build-1.0.md) |
+| Round 3 build 1.1 | [docs/build-1.1.md](docs/build-1.1.md) |
+
+## How the product evolved
+
+The rule that never changed: the catalog is the only aisle, price, and stock. Speech does not invent a shelf.
+
+| | Round 2 | Build 1.0 | Build 1.1 |
+| --- | --- | --- | --- |
+| Process | One Node server. The catalog is a file the page imports. | The same voice server, plus a catalog service, an owner login, and a gateway. | That split stays. The new work is the floor, the catalog, and the screen. |
+| Map | The spoken aisle lights up. No route. | A point on the smaller plan. The next item is measured from the last place. | One floor: produce, dairy, sections A–H, four checkouts, two entrances. A route walks the gaps. |
+| Catalog | 13 products. | The short demo list, now sold from `data/catalog.json`. | 95 products. Each new row has a bay and six language names. |
+| Bill | A yes adds a line in the browser. Stock stays put. | A yes posts a sale and subtracts stock. A return puts it back. | Same sale and return. |
+| Pay | A UPI code on the bill. | Razorpay, after the signature matches. The UPI code remains. | Same payment. |
+| Owner | None. | `/admin/` for items and the shop UPI. | Sign in first. Items are grouped by category, including one the owner types. |
+| Languages | Tamil, Hindi, English, Malayalam. | Those four, plus Telugu and Kannada. Gemini first, then Grok. | Same six. Roman Kannada mango and Hindi cheese resolve to the right product. |
+
+Two processes can serve the latest pages.
+
+- `node server.js` is the kiosk. It serves `public/`, the voice APIs, sale and return, and `/admin/`.
 - `npm run stack` is the split used by the owner desk. A gateway on port 3000 fans out to two catalog replicas, two auth replicas, and one shopper process.
 
 The catalog is the only source of aisle, price, and stock. Optional Gemini and Grok may rewrite a messy sentence into a catalog command. They do not choose the aisle.

@@ -138,7 +138,7 @@ Tomato and milk are asked as the parent first; the assistant then asks which var
 
 ## Versions
 
-Each round has its own note. Round 3 build 1.0 is the official published shop. Build 1.1 is the larger floor, the bigger catalog, and the polished interface, tag `round-3-build-1.1`. Its address is not listed here.
+Each round has its own note, including how that version is built and what changed from the one before it. Round 3 build 1.0 is the official published shop. Build 1.1 is the larger floor, the bigger catalog, and the polished interface, tag `round-3-build-1.1`. Its address is not listed here. The living technical reference for the latest build is [TECHNICAL.md](TECHNICAL.md).
 
 | | Note |
 | --- | --- |

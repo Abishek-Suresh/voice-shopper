@@ -16,3 +16,35 @@ Speech is still Tamil, Hindi, English, Malayalam, Telugu, and Kannada. A regiona
 1. **where is the mango**, then **left entrance** — fruits, bay 4, and a route from the left door.
 2. **guava** — not in this shop. No route.
 3. Open `/admin/` and sign in. The grouped catalog appears only after login.
+
+## What changed from build 1.0
+
+Build 1.0 already sold stock, took payment, and had an owner desk. Build 1.1 is the store around that.
+
+| | Build 1.0 | Build 1.1 |
+| --- | --- | --- |
+| Floor | A point on the smaller plan | Produce, dairy, sections A–H, four checkouts, left and right entrances |
+| Walk | Distance from the last place | A route along the gaps, from the door you name to that bay |
+| Catalog | The short demo list | 95 products, from vegetables through household goods |
+| Owner desk | A flat item form | Items grouped by category. A new category can be typed in. The desk stays hidden until login |
+| Screen | The working shop | Café colors, a custom pointer, a route that draws in |
+
+Sale, return, Razorpay, and the six languages stay as they were in build 1.0. Speech still answers from the catalog. A missing grocery, such as guava, is named as not present.
+
+## How this version is built
+
+The process split from build 1.0 is unchanged: `node server.js` for the kiosk, or `npm run stack` for the gateway, two catalog copies, and two login copies. These files are what make the larger shop.
+
+| Piece | What it adds |
+| --- | --- |
+| `public/floor.js` | One plan, 1040 by 640. Produce and dairy across the top. Sections A–H underneath. Bay 1 is the row nearer checkout. The left door and the right door are short bars at the bottom corners. |
+| `public/route.js` | Re-exports that floor. The walk stays on the gaps and the south corridor. It does not cut through the counters. |
+| `public/walk.js` | Moves the arrow along that route. A phone without motion replays the walk. |
+| `public/catalog-floor.js` | The products added for the larger shop, each with a bay and names in Tamil, Hindi, Malayalam, Telugu, Kannada, and English. |
+| `public/catalog.js` | The original rows, then the floor products. Tests and a fresh shop start from this seed. |
+| `public/admin/admin.js` | Groups the list by category. “New category…” stores the name the owner types. |
+| `public/styles.css` and `public/admin/admin.css` | The café colors, the pointer, and the quiet motion. Reduced motion turns the motion off. |
+
+The shop asks “Left entrance or right entrance?” once, unless the shopper already names a door. “I’m at staples” moves the start. “Start from the entrance” puts it back at the door. Out of stock still draws no route.
+
+`normalize` on a catalog save stores the category, so a group the owner picks is still there after a refresh. Login still needs `JWT_SECRET`. Until that sign-in, the UPI form and the item list stay hidden.
