@@ -42,14 +42,14 @@ This is the design the running app follows. The catalog is the only source of ai
 
 **Wispr is optional.** The code can send audio to Wispr Flow. It does that only when `WISPR_API_KEY` is set. Without it, Chrome listens.
 
-**What this design does not do.** There is no shopper account. The catalog is a locked file, not a database. A UPI scan does not notify the kiosk; the customer says paid after the phone shows success. Razorpay is the path that can prove the payment.
+**What this design does not do.** There is no shopper account. The catalog is a locked file, not a database. A UPI scan does not notify the kiosk. Saying pay opens Razorpay. The bill closes only after Razorpay confirms the signature. Gemini does not invent an aisle, a price, or a stock count.
 
 ## Request path
 
-1. The browser hears a line and repairs the obvious mishear.
-2. `resolveUtterance` updates the session and returns what to say, in the shopper's language and in English.
-3. Every turn calls `/api/understand` before the local hear. A rewrite that resolves to a shop reply is kept, including a lower-scoring one. “Say the item again” is thrown away and the local hear runs.
-4. The screen, the map, and the bill update from the catalog result.
+1. The browser hears a line and notes its language and tone.
+2. Every turn calls `/api/understand` before the local hear. A rewrite that resolves to a shop reply is kept. “Say the item again” is thrown away.
+3. If Gemini returns nothing, a remembered command is tried, then the local hear. `resolveUtterance` returns what to say, in the shopper's language and in English.
+4. The screen, the map point, and the bill update from the catalog result.
 5. The session is saved in the tab.
 6. The reply is spoken, neural voice first.
 

@@ -8,11 +8,11 @@ Voice Shopper is a voice-first shopping assistant designed for large supermarket
 
 The application connects to a backend product catalog, which acts as the single source of truth for product information, stock availability, pricing, and exact in-store locations, including sections and aisles.
 
-Customers can communicate in **English, Tamil, Hindi, Malayalam, Telugu, or Kannada**, including mixed-language conversations. English speech gets an English-only reply. A regional sentence gets that language through both voice and on-screen text, with the English translation underneath. After a regional language is used once, later English-only answers still stay bilingual.
+Customers can communicate in **English, Tamil, Hindi, Malayalam, Telugu, or Kannada**, including mixed-language conversations. A regional sentence is spoken and shown in that language, with English underneath. A clear English ask switches the reply to English. A short yes or a quantity stays in the language already in use. Please, hurry, or “I can’t find it” gets a short lead in that same language.
 
-Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A spoken yes subtracts that quantity from the catalog. A store map draws a walking line to that spot. The first line starts at the entrance. The next product continues from the last spot. Say “start from the entrance” to begin at the door again. When the owner has saved the shop UPI ID, the bill shows a code for that ID and that total.
+Based on the customer's requests and confirmations, selected products are added to the shopping bill, and the running total is updated on the screen. A spoken yes subtracts that quantity from the catalog. The store map marks the shelf with a point on a white disc. The next item is measured from that spot. Say “start from the entrance” to put the point back at the door. When the owner has saved the shop UPI ID, the bill shows a code for that ID and that total. Scanning it does not close the bill.
 
-It starts and runs with no API key. Understanding, intents, and messy-speech recovery run locally, so a judge clone behaves the same as a developer machine. The UI shows whether optional Gemini / Grok assist is ready.
+It starts and runs with no API key. Place, stock, price, and the bill still work from the catalog alone. When a Gemini key is set, every spoken turn asks Gemini first. The UI shows whether that assist is ready.
 
 ## Who it is for
 
@@ -34,7 +34,7 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 ## Core functionality
 
 - **Automatic Voice Recognition** : Speech recognition starts automatically when the application opens and resumes listening after every assistant response. No manual microphone or talk button is required.
-- **Multilingual Communication** : Supports English, Tamil, Hindi, Malayalam, Telugu, and Kannada, including mixed-language conversations. Regional replies stay bilingual after a regional language is used.
+- **Multilingual Communication** : Supports English, Tamil, Hindi, Malayalam, Telugu, and Kannada, including mixed-language conversations. A regional ask stays bilingual. A clear English ask is English only. The reply matches a polite, hurried, or frustrated tone.
 - **Product Location Tracking** : When a requested product is in stock, the assistant provides its exact location using catalog information, including the store section, aisle, side, and position. The store map marks that spot with a point. The next item is measured from the last place. Say “start from the entrance” to begin at the door again.
 - **Store Browse** : Customers can ask what else is in the store and get a short catalog summary.
 - **Real-Time Stock Availability** : If a product is out of stock, the assistant informs the customer accordingly. It does not provide a location, request a quantity, or add the unavailable product to the bill. A sale that uses the last of an item says it is now out of stock.
@@ -43,7 +43,7 @@ India remains overwhelmingly an offline grocery market. Useful distinction: peop
 - **Payment** : Say pay, or yes once the bill is ready. Razorpay opens on the shop page. The bill closes only after Razorpay confirms the payment. The shop UPI code can still be scanned, and it does not by itself close the bill.
 - **Product Variants** : For products with multiple varieties, such as milk and tomatoes, the assistant asks the customer to specify their preferred variant before providing its location.
 - **Multiple Product Handling** : Customers can communicate their entire grocery list in a single interaction. The application processes each item sequentially, handling product availability, location, quantity, and bill confirmation individually.
-- **Local Intent Understanding** : Browse, find, price, stock, bill, pay, help, greet, and cancel intents are handled locally from the catalog. No secret key is required for this intelligence. The UI still reports whether optional Gemini / Grok assist is ready.
+- **Local Intent Understanding** : Browse, find, price, stock, bill, pay, help, greet, and cancel still run from the catalog when no key is set, or when Gemini does not answer. A real grocery this shop does not stock is “not present in the shop.” Gibberish asks for an item name.
 
 ## Intelligence (local vs ChatGPT-style)
 
@@ -78,7 +78,7 @@ USE_GROK=1
 
 Set `USE_GEMINI=0` or `USE_GROK=0` to disable one provider. `GOOGLE_API_KEY` is accepted as an alias for `GEMINI_API_KEY`.
 
-The design is written up in [DESIGN.md](DESIGN.md): catalog as the only facts, a local state machine for the trip, and paid models only as a rewrite when the local hear is weak.
+The design is written up in [DESIGN.md](DESIGN.md): the catalog is the only source of aisle, price, and stock. Gemini rewrites each turn into one command. The local catalog answers when Gemini is off, over the daily cap, or returns nothing the shop can run.
 
 ### Assist budget
 
@@ -106,7 +106,7 @@ Gemini's free tier is 20 requests per day on Gemini 3.8 Flash. The default cap s
 | --- | --- | --- |
 | **Local (default)** | No | Catalog-grounded shopping + Chrome ASR |
 | **Wispr ear** | `WISPR_API_KEY` | Flow STT for regional speech; local intents unchanged |
-| **LLM assist (Gemini)** | `GEMINI_API_KEY` | Rewrites messy / natural asks into catalog commands (preferred) |
+| **LLM assist (Gemini)** | `GEMINI_API_KEY` | Hears every turn first and rewrites it into one catalog command (preferred) |
 | **LLM assist (Grok)** | `XAI_API_KEY` | Same assist path when Gemini is off or unavailable |
 
 **Do not commit real keys.** Keep `.env` gitignored. Ship `.env.example` with empty placeholders only.
@@ -154,8 +154,8 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
    Expect: confirm add to bill (still bilingual).
 3. Say: **billil serthudunga** (or **yes**)  
    Expect: item added, bill total updates, onion stock drops by 2 kg. If the owner saved a UPI ID, that code appears.  
-4. Say: **paid** (or tap **Paid by UPI**)  
-   Expect: the bill closes. The 2 kg stays off the catalog.
+4. Say: **pay** (or **yes** once nothing else is waiting)  
+   Expect: Razorpay opens. The bill closes only after Razorpay confirms. The 2 kg stays off the catalog. There is no Paid-by-UPI button.
 5. Say: **what else do you have in store**  
    Expect: short catalog summary (not “say the item again”).
 
@@ -189,9 +189,9 @@ Use Chrome. Allow the mic. Wait until the status says **Listening**. Speak natur
 
 ### What to watch on screen
 
-- **Store map:** the matching aisle lights up when an in-stock item is found.  
-- **Bill:** lines animate in; total updates after a yes. The UPI code is the ID the owner saved, for that total. **Paid by UPI** closes it without putting stock back.  
-- **Assist line:** may say Gemini / Grok key not set; the demo above still works fully without a key.
+- **Store map:** the matching aisle lights up, and a point with a white disc sits on that shelf. No route line.
+- **Bill:** lines animate in; total updates after a yes. The UPI code is the ID the owner saved, for that total. Scanning it does not close the bill. Say pay to open Razorpay.
+- **Assist line:** may say Gemini is ready, or that no key is set. The demo above still works without a key.
 
 ## Deployment
 
