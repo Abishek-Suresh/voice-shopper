@@ -604,6 +604,10 @@ assert.equal(resolveUtterance("where is the snacks category", atLeft()).location
 assert.equal(resolveUtterance("where can I find dairy", atLeft()).location.zoneId, "dairy");
 assert.equal(resolveUtterance("where is fresh produce", atLeft()).location.zoneId, "produce");
 assert.equal(resolveUtterance("where can I find personal care", atLeft()).location.zoneId, "F");
+const oralKnown = resolveUtterance("where is oral care", atLeft());
+assert.match(oralKnown.en, /Oral [Cc]are is in Personal Care, aisle F, bay 2/);
+assert.equal(oralKnown.location.bay, 2);
+assert.equal(oralRoute.fromEntrance, true);
 assert.match(resolveUtterance("where can I find the category", atLeft()).en, /General Groceries, aisle A/);
 assert.equal(resolveUtterance("where can I find onion", atLeft()).location.id, "onion");
 const drinkZone = routeTo(beverages.location, { x: 48, y: 456 });

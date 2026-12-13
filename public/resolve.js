@@ -840,6 +840,7 @@ function finishCategoryNav(session, side, zone, row, lang) {
     say: `${door.say} ${line.say}`,
     en: `${door.en} ${line.en}`,
     entrance: side,
+    fromEntrance: true,
   };
 }
 

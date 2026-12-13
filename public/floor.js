@@ -189,10 +189,12 @@ function zoneById(id) {
   return [...current.blocks, current.produce, current.dairy].find((zone) => zone.id === id) || null;
 }
 
-function zoneSpot(id) {
+function zoneSpot(id, bay) {
   const zone = zoneById(id);
   if (!zone) return null;
   if (zone.at) return { sectionId: zone.id, x: zone.at[0], y: zone.at[1] };
+  const n = Number(bay);
+  if (n >= 1 && n <= 4) return { sectionId: zone.id, x: zone.lane, y: 200 + (4 - n) * 65 };
   const [, y, , h] = zone.rect;
   return { sectionId: zone.id, x: zone.lane, y: Math.round(y + h / 2) };
 }
@@ -251,7 +253,7 @@ export function matchZone(text) {
 
 export function routeTo(item, from = null) {
   const spot = item?.zoneId
-    ? zoneSpot(item.zoneId)
+    ? zoneSpot(item.zoneId, item.bay)
     : spotOf(item?.pinId ? { id: item.pinId, stock: 1 } : item);
   if (!spot) return null;
   const dest = [spot.x, spot.y];

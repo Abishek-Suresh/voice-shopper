@@ -719,6 +719,15 @@ function showGuide(item, from) {
 }
 
 function showPlace(result) {
+  if (result?.askEntrance) {
+    hideShelf();
+    session.guidedId = null;
+    writeText(placeName, "Waiting for an item");
+    placeEn.textContent = "";
+    markAisle(null);
+    showDoor(session.entrance);
+    return;
+  }
   if (result?.here) {
     session.stand = { x: result.here.x, y: result.here.y };
     if (result.here.entrance) {
@@ -742,6 +751,10 @@ function showPlace(result) {
     session.stand = doorStand(session.entrance);
     showDoor(session.entrance);
     hideShelf();
+    if (result.location && result.location.stock !== 0) {
+      showGuide(result.location, session.stand);
+      return;
+    }
     const pending = session.pending?.item;
     if (pending && pending.stock !== 0) showGuide(catalogItem(pending.id) || pending, session.stand);
     else {
