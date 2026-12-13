@@ -1737,8 +1737,9 @@ function resolveCore(raw, session) {
   if (session.pending?.stage === "entrance" && intent.intent !== "from_entrance") {
     if (intent.intent === "find" && hits.length) {
       session.queue = [];
-      session.pending = { stage: "entrance", item: hits[0], resume: session.pending.resume || "place" };
-      return entranceQuestion(lang);
+      const item = hits[0];
+      session.pending = { stage: "entrance", item, resume: session.pending.resume || "place" };
+      return { ...entranceQuestion(lang), location: item };
     }
     if (changesSubject(intent.intent)) {
       session.pending = null;

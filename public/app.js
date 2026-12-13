@@ -697,7 +697,29 @@ function showShelf(result) {
   });
   writeText(placeName, "Store shelf");
   placeEn.textContent = `${rows.length} items available to ask for`;
+  session.guidedId = null;
   markAisle(null);
+}
+
+function catalogItem(id) {
+  return catalog.find((row) => row.id === id) || null;
+}
+
+function showGuide(item, from) {
+  if (!item || item.stock === 0) {
+    session.guidedId = null;
+    writeText(placeName, "Waiting for an item");
+    placeEn.textContent = "";
+    markAisle(null);
+    return;
+  }
+  if (!from && session.entrance) from = doorStand(session.entrance);
+  showDoor(session.entrance);
+  const trip = markAisle(item, from || session.stand);
+  if (!trip) return;
+  session.guidedId = item.id;
+  writeText(placeName, item.name);
+  placeEn.textContent = placeText(item);
 }
 
 function showPlace(result) {
@@ -707,22 +729,26 @@ function showPlace(result) {
       session.entrance = result.here.entrance;
       showDoor(session.entrance);
     }
-    const guided = catalog.find((row) => row.id === session.guidedId) || null;
     hideShelf();
-    if (guided && guided.stock !== 0) markAisle(guided, session.stand);
+    const pending = session.pending?.item;
+    const guided = pending
+      ? catalogItem(pending.id)
+      : catalogItem(session.guidedId);
+    if (guided && guided.stock !== 0) showGuide(guided, session.stand);
+    else {
+      session.guidedId = null;
+      markAisle(null);
+    }
     return;
   }
   if (result?.fromEntrance) {
     if (result.entrance) session.entrance = result.entrance;
     session.stand = doorStand(session.entrance);
     showDoor(session.entrance);
-    const guided = catalog.find((row) => row.id === session.guidedId) || null;
     hideShelf();
-    if (guided && guided.stock !== 0) {
-      markAisle(guided, session.stand);
-      writeText(placeName, guided.name);
-      placeEn.textContent = placeText(guided);
-    } else {
+    const pending = session.pending?.item;
+    if (pending && pending.stock !== 0) showGuide(catalogItem(pending.id) || pending, session.stand);
+    else {
       session.guidedId = null;
       writeText(placeName, "Waiting for an item");
       placeEn.textContent = "";
@@ -736,25 +762,29 @@ function showPlace(result) {
   }
   hideShelf();
   if (!result?.location) {
+    const pending = session.pending?.item;
+    if (pending && pending.stock !== 0 && session.guidedId && session.guidedId !== pending.id) {
+      showGuide(catalogItem(pending.id) || pending, session.stand);
+      return;
+    }
+    if (pending && session.guidedId === pending.id) return;
+    if (pending) return;
+    session.guidedId = null;
     writeText(placeName, "Waiting for an item");
     placeEn.textContent = "";
     markAisle(null);
     return;
   }
   const item = result.location;
-  writeText(placeName, item.name);
   if (item.stock === 0) {
+    writeText(placeName, item.name);
     placeEn.textContent = "Out of stock";
+    session.guidedId = null;
     markAisle(null);
     return;
   }
   if (!session.stand && session.entrance) session.stand = doorStand(session.entrance);
-  showDoor(session.entrance);
-  const from = session.stand;
-  const trip = markAisle(item, from);
-  if (!trip) return;
-  session.guidedId = item.id;
-  placeEn.textContent = placeText(item);
+  showGuide(item, session.stand);
 }
 
 function isRegionalLang(lang) {
