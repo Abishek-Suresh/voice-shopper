@@ -184,9 +184,10 @@ assert.match(spoken.say, /இல்லை/);
 assert.match(spoken.en, /out of stock/i);
 
 const missing = resolveUtterance("xyzzy", atLeft());
-assert.match(missing.en, /item name to start with/i);
+assert.match(missing.en, /not what this voice shopper is intended for/i);
 assert.equal(missing.say, missing.en);
-assert.match(resolveUtterance("laptop", atLeft()).en, /item name to start with/i);
+assert.match(resolveUtterance("laptop", atLeft()).en, /not what this voice shopper is intended for/i);
+assert.match(resolveUtterance("laptop", atLeft()).en, /aisle, price, and stock/i);
 assert.match(resolveUtterance("guava", atLeft()).en, /Guava is not present in the shop/i);
 
 const mango = resolveUtterance("where is the mango", atLeft());
@@ -238,6 +239,24 @@ assert.match(resolveUtterance("breadfruit", atLeft()).en, /not present in the sh
 assert.equal(resolveUtterance("bandana", atLeft()).location, null);
 assert.equal(resolveUtterance("panama", atLeft()).location, null);
 assert.equal(resolveUtterance("breadboard", atLeft()).location, null);
+
+const hungry = resolveUtterance("i am hungry", atLeft());
+assert.equal(hungry.location, null);
+assert.match(hungry.en, /not what this voice shopper is intended for/i);
+const riceDespiteAm = resolveUtterance("i am looking for rice", atLeft());
+assert.equal(riceDespiteAm.location.id, "rice");
+const maggi = resolveUtterance("where is the maggi", atLeft());
+assert.equal(maggi.location, null);
+assert.match(maggi.en, /Maggi is not present/i);
+const monster = resolveUtterance("monster energy drink", atLeft());
+assert.equal(monster.location, null);
+assert.match(monster.en, /Monster is not present/i);
+const greenTea = resolveUtterance("green tea", atLeft());
+assert.equal(greenTea.location, null);
+assert.match(greenTea.en, /Green tea is not present/i);
+assert.equal(resolveUtterance("energy drink", atLeft()).location.id, "red-bull");
+assert.equal(resolveUtterance("tea", atLeft()).location.id, "taj-mahal");
+assert.equal(resolveUtterance("aam", atLeft()).location.id, "mango");
 
 const browse = resolveUtterance("what else do you have in store", atLeft());
 assert.match(browse.en, /In this store we have/i);
@@ -373,15 +392,15 @@ assert.match(bill.en, /40/);
 assert.equal(detectIntent("what else do you have in store", "what else do you have in store", [], atLeft()).intent, "browse");
 
 const emptyAsk = resolveUtterance("please", atLeft());
-assert.match(emptyAsk.en, /again|didn't catch|item name/i);
+assert.match(emptyAsk.en, /again|didn't catch|intended for/i);
 
 const mishearTranslate = resolveUtterance("translate", atLeft());
 assert.doesNotMatch(mishearTranslate.en, /don't have translate/i);
-assert.match(mishearTranslate.en, /didn't catch|item name|onion|milk/i);
+assert.match(mishearTranslate.en, /didn't catch|intended for|onion|milk/i);
 
 const mishearElse = resolveUtterance("else", atLeft());
 assert.doesNotMatch(mishearElse.en, /don't have else/i);
-assert.match(mishearElse.en, /In this store we have|didn't catch|item name/i);
+assert.match(mishearElse.en, /In this store we have|didn't catch|intended for/i);
 
 const mishearThanks = resolveUtterance("thank you", atLeft());
 assert.doesNotMatch(mishearThanks.en, /don't have/i);
@@ -547,7 +566,43 @@ assert.match(resolveUtterance("rambutan", atLeft()).en, /Rambutan is not present
 assert.equal(hearTone("please where is the onion"), "polite");
 assert.match(resolveUtterance("please where is the onion", atLeft()).en, /^Of course\./);
 assert.match(resolveUtterance("jaldi onion dikhao", atLeft()).en, /^Right away\./);
-assert.match(resolveUtterance("not an item", atLeft()).en, /item name to start with/i);
+assert.match(resolveUtterance("not an item", atLeft()).en, /not what this voice shopper is intended for/i);
+
+const milkThenOnion = atLeft();
+resolveUtterance("milk", milkThenOnion);
+assert.equal(milkThenOnion.openParentId, "aavin");
+const onionInstead = resolveUtterance("onion", milkThenOnion);
+assert.equal(milkThenOnion.openParentId, null);
+assert.equal(onionInstead.location.id, "onion");
+assert.equal(milkThenOnion.pending.item.id, "onion");
+const milkThenStandard = atLeft();
+resolveUtterance("milk", milkThenStandard);
+assert.equal(resolveUtterance("standard", milkThenStandard).location.id, "aavin-standard");
+const doorThenRice = createSession();
+resolveUtterance("onion", doorThenRice);
+resolveUtterance("rice", doorThenRice);
+assert.equal(doorThenRice.pending.item.id, "rice");
+assert.match(resolveUtterance("left", doorThenRice).en, /Rice/);
+const listedThenPepsi = atLeft();
+resolveUtterance("onion and rice", listedThenPepsi);
+assert.equal(resolveUtterance("pepsi", listedThenPepsi).location.id, "pepsi");
+
+const attaWeather = atLeft();
+resolveUtterance("atta", attaWeather);
+const weatherDuringQty = resolveUtterance("what is the weather", attaWeather);
+assert.equal(attaWeather.pending, null);
+assert.match(weatherDuringQty.en, /not what this voice shopper is intended for/i);
+const attaNoise = atLeft();
+resolveUtterance("atta", attaNoise);
+resolveUtterance("asdf", attaNoise);
+assert.equal(attaNoise.pending.item.id, "atta");
+const breadBrand = atLeft();
+resolveUtterance("bread", breadBrand);
+assert.equal(resolveUtterance("britannia", breadBrand).location.id, "britannia-bread");
+const milkGuava = atLeft();
+resolveUtterance("milk", milkGuava);
+resolveUtterance("guava", milkGuava);
+assert.equal(milkGuava.openParentId, null);
 assert.equal(needsAssist(10, { en: "Say the item again." }, "onion"), true);
 assert.equal(needsAssist(24, { en: "Give me an item name to start with, like onion, milk, or rice." }, "asdf"), true);
 assert.equal(needsAssist(50, { en: "Onion is in Vegetables. How much do you need?" }, "onion"), false);

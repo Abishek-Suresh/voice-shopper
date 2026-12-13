@@ -1,4 +1,4 @@
-import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, hearTone, scoreResult, catalogCanAnswer, shortageReply, noteIfFinished, unrecordedReply } from "./resolve.js";
+import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, hearTone, scoreResult, shortageReply, noteIfFinished, unrecordedReply } from "./resolve.js";
 import { applyLearned, learnedPhrase, learnedSnapshot, noteLearned, parseAssist } from "./learned.js";
 import { catalog, replaceCatalog, setStock } from "./catalog.js";
 import { qrSvg } from "./qr.js";
@@ -1393,17 +1393,9 @@ async function handleTranscript(transcript, alternatives = []) {
     let interpreted = text;
     let result = null;
 
-    const localTry = resolveUtterance(text, session);
-    const localScore = scoreResult(localTry, stage);
-    const skipAssist = catalogCanAnswer(localTry, localScore);
-    restoreSession(before);
-    lockShopperLanguage(text, alternatives);
-
-    let assist = null;
-    if (!skipAssist) {
-      step.textContent = "Thinking…";
-      assist = await askGrok(text, stage);
-    }
+    // Every turn goes to Gemini. The catalog still speaks aisle, price, and stock from that decision.
+    step.textContent = "Thinking…";
+    const assist = await askGrok(text, stage);
     if (assist?.text) {
       const parsed = parseAssist(assist.text);
       if (["polite", "urgent", "frustrated"].includes(parsed.tone) && ["plain", "brief"].includes(session.tone)) {

@@ -168,10 +168,25 @@ function editDistance(a, b) {
   return row[b.length];
 }
 
+function vowelFold(text) {
+  return clean(text)
+    .replace(/\bromaan\b/g, "romba")
+    .replace(/\broman\b/g, "romba")
+    .replace(/aa/g, "a")
+    .replace(/ee/g, "i")
+    .replace(/oo/g, "u")
+    .replace(/ii/g, "i")
+    .replace(/uu/g, "u");
+}
+
+// A category word on one brand ("tea" → Taj Mahal, "energy drink" → Red Bull)
+// must not drag a different product to that bay.
+const categoryAliases = new Set(["tea", "chai", "energy drink"]);
+
 function findHits(text) {
   const aliasIndex = sortedAliases();
-  const folded = fold(text);
-  const tokens = folded.split(" ").filter(Boolean);
+  const rawTokens = clean(text).split(" ").filter(Boolean);
+  const tokens = rawTokens.map((token) => fold(token));
   const hits = [];
   const seen = new Set();
   const push = (item) => {
@@ -185,43 +200,60 @@ function findHits(text) {
       const parts = row.alias.split(" ").filter(Boolean);
       if (!parts.length || i + parts.length > tokens.length) continue;
       const slice = tokens.slice(i, i + parts.length).join(" ");
-      if (slice === row.alias && (!best || parts.length > best.parts)) {
-        best = { item: row.item, parts: parts.length };
-      }
+      if (slice !== row.alias) continue;
+      // fold("aam") and the English word "am" are the same. Only the mango word counts.
+      if (row.alias === "am" && rawTokens[i] !== "aam") continue;
+      if (!best || parts.length > best.parts) best = { item: row.item, parts: parts.length, alias: row.alias };
     }
     if (best) {
-      push(best.item);
-      i += best.parts - 1;
+      const extra = tokens.some((token, index) => {
+        if (index >= i && index < i + best.parts) return false;
+        return token.length >= 4 && !fillers.includes(token) && !fillers.includes(rawTokens[index]);
+      });
+      if (categoryAliases.has(best.alias) && extra) {
+        // "green tea" / "monster energy drink" name something this bay does not stock.
+      } else {
+        push(best.item);
+        i += best.parts - 1;
+      }
     }
   }
   if (hits.length) return hits;
   // Whole-token containment only — never "bread" inside "breadfruit".
+  const folded = tokens.join(" ");
   const padded = ` ${folded} `;
   for (const row of aliasIndex) {
     if (row.alias.length < 4) continue;
-    if (padded.includes(` ${row.alias} `)) push(row.item);
+    if (!padded.includes(` ${row.alias} `)) continue;
+    if (categoryAliases.has(row.alias)) {
+      const rest = folded.replace(row.alias, " ").split(" ").filter((token) => token.length >= 4 && !fillers.includes(token));
+      if (rest.length) continue;
+    }
+    push(row.item);
   }
   if (hits.length) return hits;
-  for (const token of tokens) {
-    if (token.length < 4 || fillers.includes(token)) continue;
+  // Compare before doubled letters collapse, so "maggi" is not "malli".
+  for (const token of rawTokens) {
+    const spoken = vowelFold(token);
+    if (spoken.length < 4 || fillers.includes(spoken) || fillers.includes(token)) continue;
     let best = null;
-    const sound = softSound(token);
-    for (const row of aliasIndex) {
-      const parts = row.alias.split(" ").filter(Boolean);
-      if (parts.length !== 1) continue;
-      const alias = parts[0];
-      if (alias.length < 4) continue;
-      if (alias[0] !== token[0]) continue;
-      if (Math.abs(alias.length - token.length) > 1) continue;
-      const distance = editDistance(token, alias);
-      const soundDistance = editDistance(sound, softSound(alias));
-      // Substitution-only typos (same length, 1 edit) or exact softSound match.
-      // Blocks bandana→banana and panama→papaya while keeping papali-style folds.
-      const sameLengthTypo = token.length === alias.length && distance === 1;
-      const softExact = soundDistance === 0 && Math.abs(token.length - alias.length) <= 1;
-      const score = Math.min(distance, soundDistance);
-      if ((sameLengthTypo || softExact) && score <= 1 && (!best || score < best.distance)) {
-        best = { item: row.item, distance: score };
+    const sound = softSound(spoken);
+    for (const item of catalog) {
+      for (const rawAlias of item.aliases) {
+        const alias = vowelFold(rawAlias);
+        if (alias.includes(" ") || alias.length < 4) continue;
+        if (alias[0] !== spoken[0]) continue;
+        if (Math.abs(alias.length - spoken.length) > 1) continue;
+        const distance = editDistance(spoken, alias);
+        const soundDistance = editDistance(sound, softSound(alias));
+        // Substitution-only typos (same length, 1 edit) or exact softSound match.
+        // Blocks bandana→banana and panama→papaya while keeping papali-style folds.
+        const sameLengthTypo = spoken.length === alias.length && distance === 1;
+        const softExact = soundDistance === 0 && Math.abs(spoken.length - alias.length) <= 1;
+        const score = Math.min(distance, soundDistance);
+        if ((sameLengthTypo || softExact) && score <= 1 && (!best || score < best.distance)) {
+          best = { item, distance: score };
+        }
       }
     }
     if (best) push(best.item);
@@ -592,11 +624,27 @@ function isUnclearAsk(text) {
   return !looksLikeProductName(name);
 }
 
+function isOffTopicAsk(text) {
+  const spoken = clean(text);
+  if (!spoken) return false;
+  if (isPoliteAside(spoken) || isGreet(spoken) || isHelp(spoken) || isBrowse(spoken) || isBillAsk(spoken) || isClearBill(spoken) || isPayAsk(spoken) || isPaidAsk(spoken) || isPriceAsk(spoken) || isStockAsk(spoken) || isCancel(spoken) || isRemoveAsk(spoken) || isFromEntrance(spoken)) return false;
+  if (isFindAsk(spoken)) {
+    if (findHits(spoken).length || findHits(hear(spoken)).length) return false;
+    const name = askedName(spoken);
+    if (!name || groceryName(name)) return false;
+    return true;
+  }
+  if (/^not an item$/.test(spoken)) return true;
+  const words = spoken.split(" ").filter(Boolean);
+  if (words.length >= 2 && isUnclearAsk(spoken)) return true;
+  return words.length === 1 && /^(laptop|weather|joke|music|phone|charger)$/.test(words[0]);
+}
+
 function unclearLine(lang) {
-  const en = "Give me an item name to start with, like onion, milk, or rice.";
+  const en = "That is not what this voice shopper is intended for. I find a grocery's aisle, price, and stock, and I can add it to your bill.";
   if (lang === "ta") {
     return {
-      say: "ஒரு பொருள் பெயர் சொல்லுங்க. வெங்காயம், பால், அரிசி மாதிரி.",
+      say: "இது இந்த குரல் கடைக்காரரின் வேலை இல்லை. நான் ஒரு பொருளின் அலமாரி, விலை, ஸ்டாக் சொல்லி பில்லில் சேர்ப்பேன்.",
       en,
       location: null,
       added: null,
@@ -604,7 +652,7 @@ function unclearLine(lang) {
   }
   if (lang === "hi") {
     return {
-      say: "कोई सामान का नाम बोलो. प्याज, दूध या चावल जैसा.",
+      say: "यह इस वॉइस शॉपर का काम नहीं है. मैं सामान की गली, कीमत और स्टॉक बताता हूँ, और बिल में जोड़ सकता हूँ.",
       en,
       location: null,
       added: null,
@@ -612,7 +660,7 @@ function unclearLine(lang) {
   }
   if (lang === "ml") {
     return {
-      say: "ഒരു സാധനത്തിന്റെ പേര് പറയൂ. സവാള, പാൽ, അരി പോലെ.",
+      say: "ഇത് ഈ വോയ്സ് ഷോപ്പറിന്റെ ജോലി അല്ല. ഞാൻ സാധനത്തിന്റെ ആറി, വില, സ്റ്റോക്ക് പറയും, ബില്ലിൽ ചേർക്കും.",
       en,
       location: null,
       added: null,
@@ -620,7 +668,7 @@ function unclearLine(lang) {
   }
   if (lang === "te") {
     return {
-      say: "ఒక సామాను పేరు చెప్పండి. ఉల్లిపాయ, పాలు, బియ్యం లాగా.",
+      say: "ఇది ఈ వాయిస్ షాపర్ పని కాదు. నేను సామాను షెల్ఫ్, ధర, స్టాక్ చెప్తాను, బిల్లులో చేరుస్తాను.",
       en,
       location: null,
       added: null,
@@ -628,7 +676,7 @@ function unclearLine(lang) {
   }
   if (lang === "kn") {
     return {
-      say: "ಒಂದು ಸಾಮಾನಿನ ಹೆಸರು ಹೇಳಿ. ಈರುಳ್ಳಿ, ಹಾಲು, ಅಕ್ಕಿ ಹಾಗೆ.",
+      say: "ಇದು ಈ ವಾಯ್ಸ್ ಶಾಪರ್ ಕೆಲಸ ಅಲ್ಲ. ನಾನು ಸಾಮಾನಿನ ಸಾಲು, ಬೆಲೆ, ಸ್ಟಾಕ್ ಹೇಳಿ ಬಿಲ್ಲಿಗೆ ಸೇರಿಸುತ್ತೇನೆ.",
       en,
       location: null,
       added: null,
@@ -1251,6 +1299,18 @@ function cancelLine(lang) {
   return { say: en, en, location: null, added: null };
 }
 
+function specificMiss(text) {
+  const words = contentWords(text);
+  if (!words.length) return "";
+  const value = clean(text);
+  if (/\benergy drink\b/.test(value)) {
+    const extra = words.filter((word) => word !== "energy" && word !== "drink");
+    if (extra.length) return extra.slice(0, 3).join(" ");
+  }
+  if (words.length >= 2 && groceryName(words.join(" "))) return words.slice(0, 4).join(" ");
+  return "";
+}
+
 export function detectIntent(raw, text, hits, session) {
   // Intent phrases use the original utterance. hear() strips where/kahan and would hide find-asks.
   const spoken = clean(raw);
@@ -1262,7 +1322,7 @@ export function detectIntent(raw, text, hits, session) {
   if ((isFromEntrance(spoken) || isFromEntrance(normalized)) && !found.length) {
     return { intent: "from_entrance", entities: { side: entranceSide(spoken) || entranceSide(normalized) } };
   }
-  if (session?.pending?.stage === "entrance") {
+  if (session?.pending?.stage === "entrance" && !found.length) {
     return { intent: "pending_answer", entities: {} };
   }
   const here = herePoint(raw);
@@ -1294,6 +1354,8 @@ export function detectIntent(raw, text, hits, session) {
     return { intent: "stock", entities: { items: found } };
   }
   if (found.length) return { intent: "find", entities: { items: found } };
+  const missed = specificMiss(normalized) || specificMiss(spoken);
+  if (missed) return { intent: "unknown_item", entities: { name: missed, trusted: true } };
   if (isUnclearAsk(spoken) || isUnclearAsk(normalized)) {
     return { intent: "unclear", entities: {} };
   }
@@ -1513,6 +1575,18 @@ function confirmQuestion(item, amount, lang) {
   };
 }
 
+function inOpenFamily(item, parent) {
+  if (!item || !parent) return false;
+  if (item.id === parent.id || item.parentId === parent.id) return true;
+  if (parent.parentId && item.id === parent.parentId) return true;
+  const mid = catalog.find((row) => row.id === item.parentId);
+  return Boolean(mid && (mid.id === parent.id || mid.parentId === parent.id));
+}
+
+function changesSubject(intent) {
+  return ["browse", "help", "greet", "aside", "bill", "pay", "paid", "cancel", "clear_bill", "remove", "find", "unknown_item", "from_entrance", "price", "stock"].includes(intent);
+}
+
 function holdForQuantity(item) {
   return { item, stage: "qty", amount: null };
 }
@@ -1643,6 +1717,13 @@ function resolveCore(raw, session) {
   noteDoor(session, raw, text || raw);
   const intent = detectIntent(raw, text || raw, hits, session);
 
+  if (isOffTopicAsk(raw) || isOffTopicAsk(text || raw)) {
+    session.pending = null;
+    session.openParentId = null;
+    session.queue = [];
+    return unclearLine(lang);
+  }
+
   if (intent.intent === "here") {
     const spot = intent.entities;
     if (spot.entrance) session.entrance = spot.entrance;
@@ -1654,7 +1735,17 @@ function resolveCore(raw, session) {
   }
 
   if (session.pending?.stage === "entrance" && intent.intent !== "from_entrance") {
-    return answerPending(session, text || raw, lang);
+    if (intent.intent === "find" && hits.length) {
+      session.queue = [];
+      session.pending = { stage: "entrance", item: hits[0], resume: session.pending.resume || "place" };
+      return entranceQuestion(lang);
+    }
+    if (changesSubject(intent.intent)) {
+      session.pending = null;
+      session.queue = [];
+    } else {
+      return answerPending(session, text || raw, lang);
+    }
   }
 
   if (session.pending?.stage === "qty" || session.pending?.stage === "bill") {
@@ -1662,8 +1753,9 @@ function resolveCore(raw, session) {
     // including "aam kahan hai", is allowed to change the subject.
     const bareReply = !looking && /^(yes|yeah|yep|ok|okay|no|nope|haan|han|aam|ama|seri|sari|aano|athe|venda|vendam|illa|nahi|nahin|\d+(?:\.\d+)?(?:\s*(?:kg|kilo|litre|liter|l|pack))?)$/i.test(clean(raw));
     if (bareReply || spokenAmount(text) != null) return answerPending(session, text, lang);
-    if (["browse", "help", "greet", "aside", "bill", "pay", "paid", "cancel", "clear_bill", "remove", "find", "unknown_item", "from_entrance"].includes(intent.intent)) {
+    if (changesSubject(intent.intent)) {
       session.pending = null;
+      session.queue = [];
     } else {
       // Mishears like "translate" while waiting for qty/yes — keep the pending ask.
       return answerPending(session, text, lang);
@@ -1745,7 +1837,10 @@ function resolveCore(raw, session) {
   }
   if (intent.intent === "greet") return greetLine(lang);
   if (intent.intent === "aside") return asideLine(lang);
-  if (intent.intent === "unclear" || intent.intent === "clarify") return unclearLine(lang);
+  if (intent.intent === "unclear" || intent.intent === "clarify") {
+    session.openParentId = null;
+    return unclearLine(lang);
+  }
   if (intent.intent === "help") {
     const guideLang = intent.entities?.lang || lang;
     if (guideLang === "ta" || guideLang === "hi" || guideLang === "ml" || guideLang === "te" || guideLang === "kn" || guideLang === "en") {
@@ -1767,7 +1862,19 @@ function resolveCore(raw, session) {
   if (intent.intent === "price") return priceLine(intent.entities.items[0], lang);
   if (intent.intent === "stock") return stockLine(intent.entities.items[0], lang);
   if (intent.intent === "unknown_item") {
+    session.pending = null;
+    session.openParentId = null;
+    session.queue = [];
     return unknownItem(lang, intent.entities.name || askedName(text), Boolean(intent.entities.trusted));
+  }
+
+  if (session.openParentId) {
+    const parent = catalog.find((item) => item.id === session.openParentId);
+    const outside = parent ? hits.filter((item) => !inOpenFamily(item, parent)) : hits;
+    if (!parent || outside.length) {
+      session.openParentId = null;
+      session.queue = [];
+    }
   }
 
   if (session.openParentId) {

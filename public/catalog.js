@@ -222,7 +222,7 @@ export const catalog = [
     id: "britannia-bread",
     parentId: "bread",
     name: "Britannia bread",
-    aliases: ["britannia bread", "britannia loaf"],
+    aliases: ["britannia", "britannia bread", "britannia loaf"],
     variant: "Britannia",
     section: "Packaged foods",
     aisle: "B",

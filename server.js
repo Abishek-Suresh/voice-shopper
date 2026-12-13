@@ -12,7 +12,6 @@ import { handleAuth } from "./services/auth/server.js";
 import { createCatalogItem, deleteCatalogItem, readCatalog, readShop, returnItem, saveShop, sellItem, updateCatalogItem } from "./services/catalog/server.js";
 import { createBudget } from "./budget.js";
 import { clientIp, newShopperId, readShopperId, securityHeaders, shopperCookie } from "./guard.js";
-import { catalogCanAnswer, createSession, resolveUtterance, scoreResult } from "./public/resolve.js";
 import { parseAssist } from "./public/learned.js";
 
 dns.setDefaultResultOrder("ipv4first");
@@ -101,18 +100,19 @@ function plainData(value, max) {
 }
 
 const budget = createBudget({
-  geminiDaily: Number(process.env.GEMINI_DAILY_CAP || 16),
+  geminiDaily: Number(process.env.GEMINI_DAILY_CAP || 400),
   grokDaily: Number(process.env.GROK_DAILY_CAP || 40),
-  assistBurst: Number(process.env.ASSIST_IP_BURST || 8),
-  assistDaily: Number(process.env.ASSIST_IP_DAILY || 24),
+  assistBurst: Number(process.env.ASSIST_IP_BURST || 60),
+  assistDaily: Number(process.env.ASSIST_IP_DAILY || 400),
   speechBurst: Number(process.env.SPEAK_IP_BURST || 40),
 }, () => Date.now(), process.env.BUDGET_PATH || path.join(__dirname, "data", "budget.json"));
 
 async function understandSystemPrompt(stageHint, language, situation) {
   return [
     "You are the ear of Voice Shopper, a voice kiosk inside one supermarket.",
+    "Every shopper turn is sent to you, including a clear item name. You decide what the turn means.",
     "The shopper may speak Tamil, Hindi, English, Malayalam, Telugu, or Kannada. ASR often mangles that into English. Recover the grocery they meant.",
-    "You do not speak to the shopper. Reply with ONE command the local catalog engine will run. It then says the aisle, price, stock, and bill in the shopper's language plus English.",
+    "You do not speak the aisle yourself. Reply with ONE command the local catalog engine will run. It then says the aisle, price, stock, and bill in the shopper's language plus English.",
     "The catalog below is the only shop. Use its names, prices, aisles, and stock. Never invent a place, a price, or a stock count, and never put those numbers in your command.",
     "If the words are a real supermarket item that is not in this catalog, keep that name. Do not swap it for a different item that is in stock.",
     "",
@@ -134,6 +134,7 @@ async function understandSystemPrompt(stageHint, language, situation) {
     "- start the map from the entrance or the door → from the entrance",
     "- a real grocery this shop does not stock → missing: mango",
     "- gibberish, or not a supermarket item (laptop, weather, asdf) → not an item",
+    "- a brand this shop does not sell, even beside a category you do sell, such as monster energy drink → missing: monster. Never swap in Red Bull, Taj Mahal, or another stocked brand.",
     "",
     `Stage: ${stageHint}`,
     `Language hint: ${language || "unknown"}`,
@@ -181,14 +182,9 @@ async function liveCatalog() {
 
 async function catalogBrief() {
   return (await liveCatalog()).map((item) => {
-    const sold = item.price != null;
-    const place = [item.section, item.aisle ? `aisle ${item.aisle}` : "", item.side, item.position]
-      .filter(Boolean)
-      .join(", ");
-    const money = sold ? `₹${item.price} per ${item.unit}` : "not sold alone, ask which kind";
-    const stock = item.stock == null ? "not sold alone" : item.stock === 0 ? "out of stock" : String(item.stock);
-    const aliases = (item.aliases || []).slice(0, 12).join(", ");
-    return `${item.id}: ${item.name}. ${place}. ${money}. stock ${stock}. also called ${aliases}`;
+    const stock = item.stock == null ? "not sold alone" : item.stock === 0 ? "out of stock" : "in stock";
+    const aliases = (item.aliases || []).slice(0, 8).join(", ");
+    return `${item.id}: ${item.name}. ${stock}. also called ${aliases}`;
   }).join("\n");
 }
 
@@ -261,31 +257,58 @@ async function understandWithGemini(heard, stageHint, language, situation) {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key) return null;
   const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": key,
+    },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: await understandSystemPrompt(stageHint, language, situation) }] },
       contents: [{ role: "user", parts: [{ text: heard }] }],
       generationConfig: {
         temperature: 0,
-        maxOutputTokens: 64,
+        maxOutputTokens: 256,
         thinkingConfig: { thinkingBudget: 0 },
       },
     }),
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(30000),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     throw new Error(`gemini ${response.status}: ${detail.slice(0, 200)}`);
   }
   const data = await response.json();
+  const candidate = data.candidates?.[0];
+  if (candidate?.finishReason === "MAX_TOKENS") return null;
   const line = cleanUnderstandLine(
-    data.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join(" ") || "",
+    (candidate?.content?.parts || []).filter((part) => !part.thought).map((part) => part.text || "").join(" "),
   );
-  if (!line) return null;
+  if (!line || !commandUsable(line.split("||")[0])) return null;
   return { text: line, source: "gemini", language: languageHintFromLine(line) };
+}
+
+function strayBrand(heard, command) {
+  const spoken = String(command || "").trim().toLowerCase();
+  if (!spoken || /^missing\b/i.test(spoken) || spoken === "not an item") return false;
+  const item = catalog.find((row) => {
+    const names = [row.id, row.name, ...(row.aliases || [])].map((value) => String(value).toLowerCase());
+    return names.includes(spoken);
+  });
+  if (!item) return false;
+  const covered = [item.id, item.name, ...(item.aliases || [])].map((value) => String(value).toLowerCase());
+  const skip = new Set(["where", "what", "which", "there", "their", "about", "would", "could", "please", "looking", "kahan", "chahiye", "venum", "packet", "packets"]);
+  const words = String(heard || "").toLowerCase().replace(/[^a-z\u0900-\u0dff]+/g, " ").split(/\s+/);
+  return words.some((word) => word.length >= 5 && !skip.has(word) && !covered.some((alias) => alias.includes(word)));
+}
+
+function commandUsable(command) {
+  const value = String(command || "").trim();
+  if (!value) return false;
+  if (/^missing$/i.test(value)) return false;
+  if (value.length < 3 && !/^(yes|no|\d+)$/i.test(value)) return false;
+  return true;
 }
 
 async function understandWithGrok(heard, stageHint, language, situation) {
@@ -307,7 +330,7 @@ async function understandWithGrok(heard, stageHint, language, situation) {
         { role: "user", content: heard },
       ],
     }),
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
@@ -319,12 +342,6 @@ async function understandWithGrok(heard, stageHint, language, situation) {
   return { text: line, source: "grok", language: languageHintFromLine(line) };
 }
 
-function catalogAlreadyKnows(heard, stageHint) {
-  const trial = createSession();
-  const result = resolveUtterance(heard, trial);
-  return catalogCanAnswer(result, scoreResult(result, stageHint));
-}
-
 async function understand(text, stage, language, asked, ip) {
   const heard = plainData(text, 400);
   if (!heard || !understandEnabled()) {
@@ -334,9 +351,6 @@ async function understand(text, stage, language, asked, ip) {
   const stageHint = stages.has(String(stage || "")) ? String(stage) : "find";
   const languages = new Set(["en", "ta", "hi", "ml", "te", "kn"]);
   const languageHint = languages.has(String(language || "")) ? String(language) : "";
-  if (catalogAlreadyKnows(heard, stageHint)) {
-    return { text: "", source: "catalog", language: "" };
-  }
   if (!budget.takeAssist(ip || "unknown")) {
     console.info("assist budget: shopper cap, staying on catalog");
     return { text: "", source: "catalog", language: "" };
@@ -351,7 +365,7 @@ async function understand(text, stage, language, asked, ip) {
         const gemini = await understandWithGemini(heard, stageHint, languageHint, situation);
         if (gemini?.text) {
           const parsed = parseAssist(gemini.text);
-          if (parsed.command) {
+          if (parsed.command && !strayBrand(heard, parsed.command)) {
             return {
               text: `${parsed.command} || ${parsed.language || languageHint || "en"} || ${parsed.tone || "plain"}`,
               source: "gemini",
@@ -363,6 +377,7 @@ async function understand(text, stage, language, asked, ip) {
         console.error("gemini", error.message || error);
       }
     }
+    return { text: "", source: "catalog", language: "" };
   }
   if (grokEnabled()) {
     if (!budget.takeProvider("grok")) console.info("assist budget: grok daily cap");
