@@ -103,7 +103,7 @@ assert.match(papita.say, /पपीता/);
 assert.match(papita.en, /out of stock/i);
 
 const tamater = resolveUtterance("tamater kahan hai", atLeft());
-assert.equal(tamater.location, null);
+assert.equal(tamater.location.pinId, "tomato-country");
 assert.match(tamater.say, /कौनसा/);
 
 const confirm = atLeft();
@@ -157,7 +157,7 @@ assert.match(addedHindi.en, /Added to the bill/);
 assert.equal(confirm.bill.length, 1);
 
 const hindi = resolveUtterance("doodh kahan hai", atLeft());
-assert.equal(hindi.location, null);
+assert.equal(hindi.location.id, "aavin");
 assert.match(hindi.en, /variants/i);
 assert.match(hindi.say, /कौनसा/);
 
@@ -597,6 +597,7 @@ const leftDoor = resolveUtterance("left entrance", doorPick);
 assert.equal(leftDoor.location.id, "onion");
 assert.equal(doorPick.entrance, "left");
 assert.match(leftDoor.en, /How much/);
+assert.equal(leftDoor.fromEntrance, true);
 const leftOne = createSession();
 resolveUtterance("onion", leftOne);
 const leftSide = resolveUtterance("the left one", leftOne);
@@ -715,7 +716,8 @@ const colaAsk = resolveUtterance("cola", atLeft());
 assert.match(colaAsk.en, /Pepsi/);
 assert.match(colaAsk.en, /Coca-Cola/);
 assert.match(colaAsk.en, /Red Bull/);
-assert.equal(colaAsk.location, null);
+assert.equal(colaAsk.location.pinId, "pepsi");
+assert.equal(routeTo(colaAsk.location, { x: 48, y: 456 }).sectionId, "C");
 const pepsi = resolveUtterance("where can I get a pepsi", atLeft());
 assert.equal(pepsi.location.id, "pepsi");
 assert.match(pepsi.en, /Soft drink/);

@@ -612,6 +612,10 @@ function armMotion() {
 }
 
 function placeText(item) {
+  if (item.guide) {
+    const bay = item.bay ? `bay ${item.bay}` : item.position;
+    return [item.section, item.aisle, bay].filter(Boolean).join(" · ");
+  }
   if (item.zoneId) return item.position ? `${item.name} · ${item.position}` : item.name;
   const bay = item.bay ? `bay ${item.bay}` : item.position;
   return `${item.section} · ${item.aisle} · ${bay} · ${item.stock} in stock.`;
@@ -784,7 +788,7 @@ function showPlace(result) {
     markAisle(null);
     return;
   }
-  if (!session.stand && session.entrance) session.stand = doorStand(session.entrance);
+  if (session.entrance) session.stand = doorStand(session.entrance);
   showGuide(item, session.stand);
 }
 

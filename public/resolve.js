@@ -1325,7 +1325,7 @@ function stockLine(item, lang) {
     return {
       say: variantQuestion(item, lang),
       en: variantQuestion(item, "en"),
-      location: null,
+      location: guideLocation(item),
       added: null,
     };
   }
@@ -2000,7 +2000,7 @@ function resolveCore(raw, session) {
       return {
         say: variantQuestion(chosen, lang),
         en: variantQuestion(chosen, "en"),
-        location: null,
+        location: guideLocation(chosen),
         added: null,
       };
     }
@@ -2021,7 +2021,7 @@ function resolveCore(raw, session) {
     return {
       say: variantQuestion(parent, lang),
       en: variantQuestion(parent, "en"),
-      location: null,
+      location: guideLocation(parent),
       added: null,
     };
   }
@@ -2067,6 +2067,7 @@ function answerPending(session, text, lang) {
       say: `${door.say} ${ask.say}`,
       en: `${door.en} ${ask.en}`,
       entrance: side,
+      fromEntrance: true,
     };
   }
   if (isNo(text) && !mangledBillYes(text)) {
@@ -2145,7 +2146,7 @@ function drain(session, lang, last = null) {
       return {
         say: heard,
         en: heardEn,
-        location: last?.item || null,
+        location: last?.item || guideLocation(brands[0]),
         added: last?.added || null,
       };
     }
@@ -2160,7 +2161,7 @@ function drain(session, lang, last = null) {
       return {
         say: heard,
         en: heardEn,
-        location: last?.item || null,
+        location: last?.item || guideLocation(item),
         added: last?.added || null,
       };
     }
