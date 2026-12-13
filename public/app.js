@@ -15,17 +15,8 @@ function loadSession() {
     const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
     if (!saved || typeof saved !== "object") return session;
     if (saved.language) session.language = saved.language;
-    session.openParentId = saved.openParentId || null;
-    session.queue = Array.isArray(saved.queue) ? saved.queue : [];
     session.bill = Array.isArray(saved.bill) ? saved.bill : [];
-    session.pending = saved.pending || null;
-    const stand = saved.stand;
-    const onThisFloor = saved.map === "doors";
-    session.stand = onThisFloor && stand && Number.isFinite(stand.x) && Number.isFinite(stand.y)
-      ? { x: stand.x, y: stand.y }
-      : null;
-    session.guidedId = saved.guidedId || null;
-    session.entrance = onThisFloor && (saved.entrance === "left" || saved.entrance === "right") ? saved.entrance : null;
+    session.guidedId = null;
   } catch {
     /* a bad saved trip starts empty */
   }
