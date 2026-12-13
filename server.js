@@ -131,7 +131,9 @@ async function understandSystemPrompt(stageHint, language, situation) {
     "- pay, I paid, or payment done → pay",
     "- clear the bill → clear bill",
     "- take an item off the bill → remove onion   (a catalog alias)",
-    "- start the map from the entrance or the door → from the entrance",
+    "- left or right while choosing a door, including left entrance or right entrance → left   or   right",
+    "- start the map over from the entrance, with no product → from the entrance",
+    "- where a category or aisle is, such as beverages, snacks, dairy, fresh produce, staples, personal care, home care, household goods, packaged foods, or general groceries → that category name. Do not answer not an item.",
     "- a real grocery this shop does not stock → missing: mango",
     "- gibberish, or not a supermarket item (laptop, weather, asdf) → not an item",
     "- a brand this shop does not sell, even beside a category you do sell, such as monster energy drink → missing: monster. Never swap in Red Bull, Taj Mahal, or another stocked brand.",
@@ -347,7 +349,7 @@ async function understand(text, stage, language, asked, ip) {
   if (!heard || !understandEnabled()) {
     return { text: heard, source: "catalog", language: "" };
   }
-  const stages = new Set(["find", "qty", "bill", "variant"]);
+  const stages = new Set(["find", "qty", "bill", "variant", "entrance"]);
   const stageHint = stages.has(String(stage || "")) ? String(stage) : "find";
   const languages = new Set(["en", "ta", "hi", "ml", "te", "kn"]);
   const languageHint = languages.has(String(language || "")) ? String(language) : "";

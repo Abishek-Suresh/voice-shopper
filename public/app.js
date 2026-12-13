@@ -1,8 +1,8 @@
-import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, hearTone, scoreResult, shortageReply, noteIfFinished, unrecordedReply } from "./resolve.js";
+import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance, languageOf, shouldAdoptEnglish, hearTone, scoreResult, shortageReply, noteIfFinished, unrecordedReply, categoryAsk } from "./resolve.js";
 import { applyLearned, learnedPhrase, learnedSnapshot, noteLearned, parseAssist } from "./learned.js";
 import { catalog, replaceCatalog, setStock } from "./catalog.js";
 import { qrSvg } from "./qr.js";
-import { MAP_H, MAP_W, entrancePoint, renderFloor, routePath, routeTo } from "./route.js";
+import { MAP_H, MAP_W, entrancePoint, entranceSide, renderFloor, routePath, routeTo } from "./route.js";
 import { STEP_PX, createStepCounter, pathLength, poseAt } from "./walk.js";
 import autoAnimate from "./vendor/auto-animate.js";
 
@@ -612,6 +612,7 @@ function armMotion() {
 }
 
 function placeText(item) {
+  if (item.zoneId) return item.position ? `${item.name} · ${item.position}` : item.name;
   const bay = item.bay ? `bay ${item.bay}` : item.position;
   return `${item.section} · ${item.aisle} · ${bay} · ${item.stock} in stock.`;
 }
@@ -1318,6 +1319,7 @@ async function syncStock(beforeLines) {
 }
 
 function stageOf() {
+  if (session.pending?.stage === "entrance") return "entrance";
   if (session.pending?.stage === "qty") return "qty";
   if (session.pending?.stage === "bill") return "bill";
   if (session.openParentId) return "variant";
@@ -1423,7 +1425,11 @@ async function handleTranscript(transcript, alternatives = []) {
     let interpreted = text;
     let result = null;
 
-    // Every turn goes to Gemini. The catalog still speaks aisle, price, and stock from that decision.
+    // A door side or a category aisle is decided locally. Gemini was rewriting
+    // "left entrance" and "where is beverages" into a reply with no route.
+    const answeringDoor = session.pending?.stage === "entrance" && entranceSide(text);
+    const namingCategory = categoryAsk(text);
+    if (!answeringDoor && !namingCategory) {
     step.textContent = "Thinking…";
     const assist = await askGrok(text, stage);
     if (assist?.text) {
@@ -1449,6 +1455,7 @@ async function handleTranscript(transcript, alternatives = []) {
         restoreSession(before);
         lockShopperLanguage(text, alternatives);
       }
+    }
     }
 
     if (!result) {

@@ -185,8 +185,48 @@ function routePoints(from, dest) {
   return dedupe(out);
 }
 
+function zoneById(id) {
+  return [...current.blocks, current.produce, current.dairy].find((zone) => zone.id === id) || null;
+}
+
+function zoneSpot(id) {
+  const zone = zoneById(id);
+  if (!zone) return null;
+  if (zone.at) return { sectionId: zone.id, x: zone.at[0], y: zone.at[1] };
+  const [, y, , h] = zone.rect;
+  return { sectionId: zone.id, x: zone.lane, y: Math.round(y + h / 2) };
+}
+
+export function floorZones() {
+  return [...current.blocks, current.produce, current.dairy].map((zone) => ({
+    id: zone.id,
+    name: zone.name,
+    title: zone.title,
+  }));
+}
+
+function hasPhrase(raw, phrase) {
+  const body = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return new RegExp(`(?:^|\\b)${body}(?:\\b|$)`, "i").test(raw);
+}
+
+export function matchZone(text) {
+  const raw = String(text || "").toLowerCase();
+  if (!raw.trim()) return null;
+  const keys = [];
+  for (const zone of [...current.blocks, current.produce, current.dairy]) {
+    for (const key of [zone.name, zone.title, ...(zone.keys || [])]) {
+      const phrase = String(key || "").toLowerCase().trim();
+      if (phrase.length >= 4) keys.push({ phrase, zone });
+    }
+  }
+  keys.sort((a, b) => b.phrase.length - a.phrase.length);
+  const hit = keys.find((row) => hasPhrase(raw, row.phrase));
+  return hit ? { id: hit.zone.id, name: hit.zone.name } : null;
+}
+
 export function routeTo(item, from = null) {
-  const spot = spotOf(item);
+  const spot = item?.zoneId ? zoneSpot(item.zoneId) : spotOf(item);
   if (!spot) return null;
   const dest = [spot.x, spot.y];
   return {

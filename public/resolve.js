@@ -1,6 +1,6 @@
 import { catalog, childrenOf, sellable } from "./catalog.js";
 import { floorSections, floorSpoken } from "./catalog-floor.js";
-import { entranceSide, herePoint } from "./floor.js";
+import { entranceSide, floorZones, herePoint, matchZone } from "./floor.js";
 import { groceryName } from "./groceries.js";
 import { learnedBlocks } from "./learned.js";
 
@@ -628,6 +628,7 @@ function isOffTopicAsk(text) {
   const spoken = clean(text);
   if (!spoken) return false;
   if (isPoliteAside(spoken) || isGreet(spoken) || isHelp(spoken) || isBrowse(spoken) || isBillAsk(spoken) || isClearBill(spoken) || isPayAsk(spoken) || isPaidAsk(spoken) || isPriceAsk(spoken) || isStockAsk(spoken) || isCancel(spoken) || isRemoveAsk(spoken) || isFromEntrance(spoken)) return false;
+  if (matchZone(spoken) || isCategoryListAsk(spoken)) return false;
   if (isFindAsk(spoken)) {
     if (findHits(spoken).length || findHits(hear(spoken)).length) return false;
     const name = askedName(spoken);
@@ -774,6 +775,65 @@ function shopItems() {
     if (sellable(item)) return true;
     return sellableDescendants(item).length > 0;
   });
+}
+
+export function categoryAsk(text) {
+  const spoken = clean(text);
+  const heard = hear(text);
+  if (!matchZone(spoken) && !matchZone(heard)) return false;
+  return !findHits(spoken).length && !findHits(heard).length;
+}
+
+function categoryLocation(zone) {
+  const letter = zone.id.length === 1 ? zone.id : "";
+  return {
+    id: `zone-${zone.id}`,
+    name: zone.name,
+    section: zone.name,
+    aisle: letter || zone.name,
+    bay: "",
+    position: letter ? `aisle ${letter}` : zone.name,
+    stock: 1,
+    zoneId: zone.id,
+    price: null,
+    unit: "",
+    byWeight: false,
+  };
+}
+
+function categoryLine(zone, lang) {
+  const letter = zone.id.length === 1 ? zone.id : "";
+  const en = letter ? `${zone.name} is aisle ${letter}.` : `${zone.name} is along the back of the shop.`;
+  const say = lang === "ta"
+    ? (letter ? `${zone.name} அலமாரி ${letter}.` : `${zone.name} கடையின் பின்புறம்.`)
+    : lang === "hi"
+      ? (letter ? `${zone.name} गलियारा ${letter} है.` : `${zone.name} दुकान के पीछे है.`)
+      : lang === "ml"
+        ? (letter ? `${zone.name} ആറി ${letter}.` : `${zone.name} കടയുടെ പിന്നിലാണ്.`)
+        : lang === "te"
+          ? (letter ? `${zone.name} వరుస ${letter}.` : `${zone.name} దుకాణం వెనుక ఉంది.`)
+          : lang === "kn"
+            ? (letter ? `${zone.name} ಸಾಲು ${letter}.` : `${zone.name} ಅಂಗಡಿಯ ಹಿಂಭಾಗದಲ್ಲಿದೆ.`)
+            : en;
+  return { say, en, location: categoryLocation(zone), added: null };
+}
+
+function categoryList(lang) {
+  const zones = floorZones();
+  const en = `The categories are ${zones.map((zone) => (zone.id.length === 1 ? `${zone.name}, aisle ${zone.id}` : zone.name)).join("; ")}.`;
+  const shelf = zones.map((zone) => ({
+    id: `zone-${zone.id}`,
+    name: zone.name,
+    localName: zone.name,
+    section: zone.name,
+    aisle: zone.id.length === 1 ? zone.id : zone.name,
+    stock: 1,
+  }));
+  return { say: en, en, location: null, added: null, shelf };
+}
+
+function isCategoryListAsk(text) {
+  return /\b(categor(y|ies)|sections|aisles)\b/.test(clean(text)) && !matchZone(text);
 }
 
 function sectionOf(text) {
@@ -1327,6 +1387,11 @@ export function detectIntent(raw, text, hits, session) {
   }
   const here = herePoint(raw);
   if (here) return { intent: "here", entities: here };
+  if (!found.length) {
+    const zone = matchZone(spoken) || matchZone(normalized);
+    if (zone) return { intent: "category", entities: { zone } };
+    if (isCategoryListAsk(spoken) || isCategoryListAsk(normalized)) return { intent: "category_list", entities: {} };
+  }
   if (isClearBill(spoken) || isClearBill(normalized)) return { intent: "clear_bill", entities: {} };
   if (isRemoveAsk(spoken) || isRemoveAsk(normalized)) {
     return { intent: "remove", entities: { items: found } };
@@ -1584,7 +1649,7 @@ function inOpenFamily(item, parent) {
 }
 
 function changesSubject(intent) {
-  return ["browse", "help", "greet", "aside", "bill", "pay", "paid", "cancel", "clear_bill", "remove", "find", "unknown_item", "from_entrance", "price", "stock"].includes(intent);
+  return ["browse", "help", "greet", "aside", "bill", "pay", "paid", "cancel", "clear_bill", "remove", "find", "unknown_item", "from_entrance", "price", "stock", "category", "category_list"].includes(intent);
 }
 
 function holdForQuantity(item) {
@@ -1822,10 +1887,40 @@ function resolveCore(raw, session) {
       added: null,
     };
   }
+  if (intent.intent === "category") {
+    session.pending = null;
+    session.openParentId = null;
+    session.queue = [];
+    return categoryLine(intent.entities.zone, lang);
+  }
+  if (intent.intent === "category_list") {
+    session.pending = null;
+    session.openParentId = null;
+    session.queue = [];
+    return categoryList(lang);
+  }
   if (intent.intent === "from_entrance") {
     session.openParentId = null;
     session.queue = [];
-    const side = intent.entities.side || session.entrance;
+    const waiting = session.pending?.stage === "entrance" ? session.pending.item : null;
+    const spokenSide = intent.entities.side || entranceSide(raw) || entranceSide(text || raw);
+    if (waiting) {
+      if (!spokenSide) {
+        session.pending = { stage: "entrance", item: waiting, resume: session.pending.resume || "place" };
+        return { ...entranceQuestion(lang), location: waiting, fromEntrance: true };
+      }
+      session.entrance = spokenSide;
+      session.pending = holdForQuantity(waiting);
+      const ask = quantityQuestion(waiting, lang);
+      const door = doorStart(spokenSide, lang);
+      return {
+        ...ask,
+        say: `${door.say} ${ask.say}`,
+        en: `${door.en} ${ask.en}`,
+        entrance: spokenSide,
+      };
+    }
+    const side = spokenSide || session.entrance;
     if (!side) {
       session.pending = { stage: "entrance", item: null, resume: "reset" };
       session.stand = null;
