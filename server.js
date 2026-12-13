@@ -408,17 +408,20 @@ function prepSpeechText(text) {
     .trim();
 }
 
-function synthesizeOnce(text, voice) {
+function synthesizeOnce(text, voice, lang) {
   const file = path.join(os.tmpdir(), `voice-shopper-${randomUUID()}.mp3`);
-  // Slightly slower + soft pitch reads more naturally than default robotic pace.
+  const spoken = text;
+  // English at the default pace and a raised pitch sounds thin. Slower, at a level pitch, reads as a person.
+  const rate = lang === "en" ? "-8%" : "+0%";
+  const pitch = lang === "en" ? "+0Hz" : "+2Hz";
   const script = [
     "import asyncio, edge_tts, sys",
     "async def main():",
-    "    await edge_tts.Communicate(sys.argv[1], sys.argv[2], rate='+0%', pitch='+2Hz').save(sys.argv[3])",
+    "    await edge_tts.Communicate(sys.argv[1], sys.argv[2], rate=sys.argv[4], pitch=sys.argv[5]).save(sys.argv[3])",
     "asyncio.run(main())",
   ].join("\n");
   return new Promise((resolve, reject) => {
-    const child = spawn("python3", ["-c", script, text, voice, file]);
+    const child = spawn("python3", ["-c", script, spoken, voice, file, rate, pitch]);
     let err = "";
     let settled = false;
     const fail = (error) => {
@@ -463,12 +466,12 @@ async function synthesize(text, lang) {
   let lastError = null;
   for (const voice of voices) {
     try {
-      return await synthesizeOnce(spoken, voice);
+      return await synthesizeOnce(spoken, voice, lang);
     } catch (error) {
       lastError = error;
       await new Promise((resolve) => setTimeout(resolve, 300));
       try {
-        return await synthesizeOnce(spoken, voice);
+        return await synthesizeOnce(spoken, voice, lang);
       } catch (retryError) {
         lastError = retryError || error;
       }

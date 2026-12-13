@@ -100,6 +100,10 @@ let wisprLooping = false;
 let grokReady = false;
 let handlingTurn = false;
 let micStream = null;
+let inputPrimed = false;
+let priming = null;
+let deviceTimer = 0;
+let captureMisses = 0;
 const player = new Audio();
 const silentClip = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
 let armToken = 0;
@@ -224,6 +228,44 @@ async function webmToWav16k(webmBlob) {
     return new Blob([view], { type: "audio/wav" });
   } finally {
     await audioContext.close().catch(() => {});
+  }
+}
+
+function releaseMic() {
+  if (!micStream) return;
+  for (const track of micStream.getTracks()) track.stop();
+  micStream = null;
+}
+
+function headsetInput(devices) {
+  return devices.find((device) => (
+    device.kind === "audioinput"
+    && /airpod|bluetooth|headset|headphone|buds|beats|bose|jabra/i.test(device.label)
+  ));
+}
+
+async function primeInput() {
+  const devicesApi = navigator.mediaDevices;
+  if (!devicesApi?.getUserMedia) return;
+  // Chrome's recognizer hears nothing on a Bluetooth headset while another stream holds that mic.
+  releaseMic();
+  const audio = { echoCancellation: true, noiseSuppression: true, channelCount: 1 };
+  try {
+    let list = await devicesApi.enumerateDevices();
+    let headset = headsetInput(list);
+    if (!headset) {
+      const probe = await devicesApi.getUserMedia({ audio });
+      for (const track of probe.getTracks()) track.stop();
+      list = await devicesApi.enumerateDevices();
+      headset = headsetInput(list);
+    }
+    if (!headset?.deviceId) return;
+    const stream = await devicesApi.getUserMedia({
+      audio: { ...audio, deviceId: { exact: headset.deviceId } },
+    });
+    for (const track of stream.getTracks()) track.stop();
+  } catch {
+    /* the recognizer asks for the default mic itself */
   }
 }
 
@@ -966,22 +1008,41 @@ function endTurn(generation) {
 function playUrl(url) {
   return new Promise((resolve) => {
     let settled = false;
+    let watch = 0;
+    let last = -1;
     const done = (ok) => {
       if (settled) return;
       settled = true;
       clearTimeout(watch);
       player.onended = null;
       player.onerror = null;
+      player.onplaying = null;
       resolve(ok);
+    };
+    // Wait until the clip finishes. Stopping at a fixed 12s cut the last words.
+    const schedule = () => {
+      clearTimeout(watch);
+      const duration = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : 0;
+      const remaining = duration ? Math.max(0.4, duration - player.currentTime) : 4;
+      watch = setTimeout(() => {
+        const now = player.currentTime || 0;
+        const moving = now > last + 0.04;
+        last = now;
+        if (!player.ended && moving) {
+          schedule();
+          return;
+        }
+        done(now > 0.15);
+      }, Math.min(8000, remaining * 1000 + 700));
     };
     armToken += 1;
     player.muted = false;
     player.volume = 1;
     player.onended = () => done(true);
     player.onerror = () => done(false);
+    player.onplaying = () => schedule();
     player.src = url;
-    // A playing clip is success. Marking it failed kept the mic closed and spoke the line again.
-    const watch = setTimeout(() => done(player.currentTime > 0), 12000);
+    schedule();
     player.play().catch(() => done(false));
   });
 }
@@ -1009,21 +1070,34 @@ function speakBrowserChunk(text, lang) {
     utterance.lang = voice?.lang
       || ({ hi: "hi-IN", ta: "ta-IN", ml: "ml-IN", te: "te-IN", kn: "kn-IN" }[key] || "en-IN");
     if (voice) utterance.voice = voice;
-    utterance.pitch = key === "en" ? 1.02 : 1;
-    utterance.rate = key === "en" ? 1 : 0.94;
+    utterance.pitch = 1;
+    utterance.rate = key === "en" ? 0.92 : 0.94;
     let settled = false;
+    let waited = 0;
+    const limit = Math.min(45000, Math.max(8000, text.length * 90 + 2500));
+    let watch = 0;
     const done = () => {
       if (settled) return;
       settled = true;
-      clearInterval(keepAlive);
       clearTimeout(watch);
       resolve();
     };
-    // Chrome pauses SpeechSynthesis after a few seconds until resume() is called.
-    const keepAlive = setInterval(() => {
-      if (synth.speaking) synth.resume();
-    }, 4000);
-    const watch = setTimeout(done, Math.min(20000, Math.max(4000, text.length * 80)));
+    // Chrome pauses SpeechSynthesis until resume(), and a short timer was cutting the last words.
+    const poke = () => {
+      waited += 1000;
+      if (synth.speaking || synth.pending) {
+        if (waited >= limit) {
+          synth.cancel();
+          done();
+          return;
+        }
+        synth.resume?.();
+        watch = setTimeout(poke, 1000);
+        return;
+      }
+      done();
+    };
+    watch = setTimeout(poke, 1000);
     utterance.onend = done;
     utterance.onerror = done;
     synth.speak(utterance);
@@ -1417,8 +1491,21 @@ function listen() {
     heard.textContent = "This browser has no speech recognition.";
     return;
   }
-  if (speaking) return;
+  if (speaking || captureMisses >= 3) return;
   const wantedLang = asrLang();
+  const fresh = !recognition || listenCycles > 40 || asrLangCode !== wantedLang;
+  if (fresh && !inputPrimed) {
+    if (priming) return;
+    priming = primeInput().finally(() => {
+      priming = null;
+    });
+    priming.then(() => {
+      inputPrimed = true;
+      if (!speaking && captureMisses < 3) listen();
+    });
+    return;
+  }
+  if (fresh) inputPrimed = false;
   if (!recognition || listenCycles > 40 || asrLangCode !== wantedLang) {
     try {
       recognition?.abort?.();
@@ -1453,6 +1540,7 @@ function listen() {
       }
       if (finalText.trim()) {
         pending = "";
+        captureMisses = 0;
         // When Wispr Flow is live, Chrome is only a live caption — Flow owns finals.
         if (!wisprReady) handleTranscript(finalText, alternatives);
         else interim.textContent = finalText.trim();
@@ -1464,7 +1552,7 @@ function listen() {
       const leftover = pending.trim();
       pending = "";
       if (leftover && !wisprReady && !speaking && Date.now() >= ignoreUntil) handleTranscript(leftover);
-      if (!speaking) setTimeout(listen, 280);
+      if (!speaking && captureMisses < 3) setTimeout(listen, 280);
     };
     recognition.onerror = (event) => {
       if (event.error === "not-allowed") {
@@ -1474,6 +1562,17 @@ function listen() {
       }
       if (event.error === "no-speech") {
         step.textContent = "Didn't catch that. Still listening.";
+      }
+      if (event.error === "audio-capture") {
+        captureMisses += 1;
+        recognition = null;
+        inputPrimed = false;
+        step.textContent = "The headset microphone did not open.";
+        if (captureMisses >= 3) {
+          title.textContent = "Microphone unavailable";
+          heard.textContent = "The headset mic is not reaching the page. Tap once to try again.";
+        }
+        return;
       }
       if (event.error === "network" || event.error === "aborted") {
         recognition = null;
@@ -1614,7 +1713,27 @@ pickVoice("ml");
 pickVoice("te");
 pickVoice("kn");
 listen();
-ensureMic().catch(() => {});
+navigator.mediaDevices?.addEventListener?.("devicechange", () => {
+  clearTimeout(deviceTimer);
+  deviceTimer = setTimeout(() => {
+    inputPrimed = false;
+    captureMisses = 0;
+    try {
+      recognition?.abort();
+    } catch {
+      /* already stopped */
+    }
+    recognition = null;
+    if (!speaking) listen();
+  }, 400);
+});
+document.addEventListener("pointerdown", () => {
+  if (captureMisses < 3) return;
+  captureMisses = 0;
+  inputPrimed = false;
+  recognition = null;
+  listen();
+});
 window.addEventListener("shopper-say", (event) => {
   const text = typeof event.detail === "string" ? event.detail : "";
   if (text) handleTranscript(text);
