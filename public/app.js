@@ -966,16 +966,12 @@ function endTurn(generation) {
 function playUrl(url) {
   return new Promise((resolve) => {
     let settled = false;
-    let watch = 0;
-    let started = 0;
     const done = (ok) => {
       if (settled) return;
       settled = true;
       clearTimeout(watch);
-      clearTimeout(started);
       player.onended = null;
       player.onerror = null;
-      player.onplaying = null;
       resolve(ok);
     };
     armToken += 1;
@@ -983,12 +979,9 @@ function playUrl(url) {
     player.volume = 1;
     player.onended = () => done(true);
     player.onerror = () => done(false);
-    watch = setTimeout(() => done(false), 20000);
-    started = setTimeout(() => {
-      if (player.currentTime <= 0) done(false);
-    }, 2500);
-    player.onplaying = () => clearTimeout(started);
     player.src = url;
+    // A playing clip is success. Marking it failed kept the mic closed and spoke the line again.
+    const watch = setTimeout(() => done(player.currentTime > 0), 12000);
     player.play().catch(() => done(false));
   });
 }
