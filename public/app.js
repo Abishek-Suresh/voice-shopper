@@ -2,7 +2,7 @@ import { createSession, resolveUtterance, billTotal, upiLink, normalizeUtterance
 import { applyLearned, learnedPhrase, learnedSnapshot, noteLearned, parseAssist } from "./learned.js";
 import { catalog, replaceCatalog, setStock } from "./catalog.js";
 import { qrSvg } from "./qr.js";
-import { MAP_H, MAP_W, entrancePoint, entranceSide, renderFloor, routePath, routeTo } from "./route.js";
+import { MAP_H, MAP_W, entrancePoint, renderFloor, routePath, routeTo } from "./route.js";
 import { STEP_PX, createStepCounter, pathLength, poseAt } from "./walk.js";
 import autoAnimate from "./vendor/auto-animate.js";
 
@@ -1425,11 +1425,14 @@ async function handleTranscript(transcript, alternatives = []) {
     let interpreted = text;
     let result = null;
 
-    // A door side or a category aisle is decided locally. Gemini was rewriting
-    // "left entrance" and "where is beverages" into a reply with no route.
-    const answeringDoor = session.pending?.stage === "entrance" && entranceSide(text);
+    // The door question and a category aisle stay local. Gemini was turning
+    // "left" into "from the entrance", which asked for the door again.
+    const choosingDoor = session.pending?.stage === "entrance";
     const namingCategory = categoryAsk(text);
-    if (!answeringDoor && !namingCategory) {
+    if (choosingDoor || namingCategory) {
+      interpreted = text;
+      result = resolveUtterance(text, session);
+    } else {
     step.textContent = "Thinking…";
     const assist = await askGrok(text, stage);
     if (assist?.text) {

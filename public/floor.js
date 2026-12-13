@@ -226,7 +226,9 @@ export function matchZone(text) {
 }
 
 export function routeTo(item, from = null) {
-  const spot = item?.zoneId ? zoneSpot(item.zoneId) : spotOf(item);
+  const spot = item?.zoneId
+    ? zoneSpot(item.zoneId)
+    : spotOf(item?.pinId ? { id: item.pinId, stock: 1 } : item);
   if (!spot) return null;
   const dest = [spot.x, spot.y];
   return {

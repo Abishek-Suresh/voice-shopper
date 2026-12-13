@@ -1656,6 +1656,25 @@ function holdForQuantity(item) {
   return { item, stage: "qty", amount: null };
 }
 
+function guideLocation(item) {
+  const pins = sellableDescendants(item).filter((kid) => Number(kid.stock) > 0);
+  const pin = pins[0] || sellableDescendants(item)[0] || item;
+  return {
+    id: item.id,
+    name: item.name,
+    section: pin.section || item.section,
+    aisle: pin.aisle || item.aisle,
+    bay: pin.bay || "",
+    position: pin.position || "",
+    stock: Number(pin.stock) > 0 ? Number(pin.stock) : 1,
+    pinId: pin.id,
+    price: null,
+    unit: item.unit || "",
+    byWeight: false,
+    guide: true,
+  };
+}
+
 function sellableDescendants(item) {
   const kids = childrenOf(item.id);
   const direct = kids.filter(sellable);
@@ -2017,11 +2036,23 @@ function resolveCore(raw, session) {
   return drain(session, lang, null);
 }
 
+function doorSide(text) {
+  const strict = entranceSide(text);
+  if (strict) return strict;
+  const raw = String(text || "").toLowerCase();
+  const right = /\b(right|valathu|valath|valadhu|dahina|dahine|dayan)\b|வலது|दायां|दायाँ|दाएं|दायें|വലത്|కుడి|ಬಲ/.test(raw);
+  const left = /\b(left|idathu|idath|edathu|edam|bayen|bayein|bayan|baaya|baayen)\b|இடது|बायां|बायाँ|बाएं|बायें|ഇടത്|ఎడమ|ಎಡ/.test(raw);
+  if (left && right) return null;
+  if (left) return "left";
+  if (right) return "right";
+  return null;
+}
+
 function answerPending(session, text, lang) {
   const pending = session.pending;
   const item = pending.item;
   if (pending.stage === "entrance") {
-    const side = entranceSide(text);
+    const side = doorSide(text);
     if (!side) return entranceQuestion(lang);
     session.entrance = side;
     if (!item) {
