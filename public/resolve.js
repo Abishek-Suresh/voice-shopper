@@ -1,6 +1,6 @@
 import { catalog, childrenOf, sellable } from "./catalog.js";
 import { floorSections, floorSpoken } from "./catalog-floor.js";
-import { entranceSide, floorZones, herePoint, matchZone } from "./floor.js";
+import { entranceSide, floorZones, herePoint, matchZone, zoneRowPin } from "./floor.js";
 import { groceryName } from "./groceries.js";
 import { learnedBlocks } from "./learned.js";
 
@@ -784,26 +784,38 @@ export function categoryAsk(text) {
   return !findHits(spoken).length && !findHits(heard).length;
 }
 
-function categoryLocation(zone) {
+function categoryLocation(zone, row = "") {
   const letter = zone.id.length === 1 ? zone.id : "";
+  const pin = zoneRowPin(zone.id, row);
+  const rowLabel = row ? row.replace(/\s*&\s*/g, " and ") : "";
   return {
-    id: `zone-${zone.id}`,
-    name: zone.name,
+    id: pin ? `row-${zone.id}-${rowLabel.toLowerCase().replace(/\s+/g, "-")}` : `zone-${zone.id}`,
+    name: rowLabel || zone.name,
     section: zone.name,
     aisle: letter || zone.name,
-    bay: "",
-    position: letter ? `aisle ${letter}` : zone.name,
+    bay: pin?.bay || "",
+    position: letter ? `aisle ${letter}${pin?.bay ? `, bay ${pin.bay}` : ""}` : zone.name,
     stock: 1,
-    zoneId: zone.id,
+    zoneId: pin ? null : zone.id,
+    pinId: pin?.pinId || "",
     price: null,
     unit: "",
     byWeight: false,
   };
 }
 
-function categoryLine(zone, lang) {
+function categoryLine(zone, lang, row = "") {
   const letter = zone.id.length === 1 ? zone.id : "";
-  const en = letter ? `${zone.name} is aisle ${letter}.` : `${zone.name} is along the back of the shop.`;
+  const pin = zoneRowPin(zone.id, row);
+  const rowLabel = row ? row.replace(/\s*&\s*/g, " and ") : "";
+  let en;
+  if (rowLabel) {
+    en = letter
+      ? `${rowLabel} is in ${zone.name}, aisle ${letter}${pin?.bay ? `, bay ${pin.bay}` : ""}.`
+      : `${rowLabel} is in ${zone.name}.`;
+    return { say: en, en, location: categoryLocation(zone, row), added: null };
+  }
+  en = letter ? `${zone.name} is aisle ${letter}.` : `${zone.name} is along the back of the shop.`;
   const say = lang === "ta"
     ? (letter ? `${zone.name} அலமாரி ${letter}.` : `${zone.name} கடையின் பின்புறம்.`)
     : lang === "hi"
@@ -815,7 +827,20 @@ function categoryLine(zone, lang) {
           : lang === "kn"
             ? (letter ? `${zone.name} ಸಾಲು ${letter}.` : `${zone.name} ಅಂಗಡಿಯ ಹಿಂಭಾಗದಲ್ಲಿದೆ.`)
             : en;
-  return { say, en, location: categoryLocation(zone), added: null };
+  return { say, en, location: categoryLocation(zone, row), added: null };
+}
+
+function finishCategoryNav(session, side, zone, row, lang) {
+  session.entrance = side;
+  session.pending = null;
+  const line = categoryLine(zone, lang, row);
+  const door = doorStart(side, lang);
+  return {
+    ...line,
+    say: `${door.say} ${line.say}`,
+    en: `${door.en} ${line.en}`,
+    entrance: side,
+  };
 }
 
 function categoryList(lang) {
@@ -1389,7 +1414,9 @@ export function detectIntent(raw, text, hits, session) {
   if (here) return { intent: "here", entities: here };
   if (!found.length) {
     const zone = matchZone(spoken) || matchZone(normalized);
-    if (zone) return { intent: "category", entities: { zone } };
+    if (zone) {
+      return { intent: "category", entities: { zone: { id: zone.id, name: zone.name }, row: zone.row || "" } };
+    }
     if (isCategoryListAsk(spoken) || isCategoryListAsk(normalized)) return { intent: "category_list", entities: {} };
   }
   if (isClearBill(spoken) || isClearBill(normalized)) return { intent: "clear_bill", entities: {} };
@@ -1907,10 +1934,21 @@ function resolveCore(raw, session) {
     };
   }
   if (intent.intent === "category") {
-    session.pending = null;
     session.openParentId = null;
     session.queue = [];
-    return categoryLine(intent.entities.zone, lang);
+    const { zone, row = "" } = intent.entities;
+    if (needsDoor(session)) {
+      session.pending = {
+        stage: "entrance",
+        item: categoryLocation(zone, row),
+        resume: "category",
+        zone,
+        row,
+      };
+      return entranceQuestion(lang);
+    }
+    session.pending = null;
+    return categoryLine(zone, lang, row);
   }
   if (intent.intent === "category_list") {
     session.pending = null;
@@ -1928,6 +1966,9 @@ function resolveCore(raw, session) {
         session.pending = { stage: "entrance", item: waiting, resume: session.pending.resume || "place" };
         return { ...entranceQuestion(lang), location: waiting, fromEntrance: true };
       }
+      if (session.pending?.resume === "category" && session.pending.zone) {
+        return finishCategoryNav(session, spokenSide, session.pending.zone, session.pending.row || "", lang);
+      }
       session.entrance = spokenSide;
       session.pending = holdForQuantity(waiting);
       const ask = quantityQuestion(waiting, lang);
@@ -1937,6 +1978,7 @@ function resolveCore(raw, session) {
         say: `${door.say} ${ask.say}`,
         en: `${door.en} ${ask.en}`,
         entrance: spokenSide,
+        fromEntrance: true,
       };
     }
     const side = spokenSide || session.entrance;
@@ -2058,6 +2100,9 @@ function answerPending(session, text, lang) {
     if (!item) {
       session.pending = null;
       return doorStart(side, lang);
+    }
+    if (pending.resume === "category" && pending.zone) {
+      return finishCategoryNav(session, side, pending.zone, pending.row || "", lang);
     }
     session.pending = holdForQuantity(item);
     const ask = quantityQuestion(item, lang);

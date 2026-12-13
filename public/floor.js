@@ -210,6 +210,25 @@ function hasPhrase(raw, phrase) {
   return new RegExp(`(?:^|\\b)${body}(?:\\b|$)`, "i").test(raw);
 }
 
+function rowPhrase(row) {
+  return String(row || "").toLowerCase().replace(/\s*&\s*/g, " and ").trim();
+}
+
+const rowPins = {
+  F: {
+    "oral care": { bay: 2, pinId: "colgate" },
+    "hair care": { bay: 3, pinId: "clinic-plus" },
+    "soaps and body": { bay: 4, pinId: "lux" },
+    "feminine care": { bay: 1, pinId: "whisper" },
+  },
+};
+
+export function zoneRowPin(zoneId, row) {
+  const phrase = rowPhrase(row);
+  if (!phrase) return null;
+  return rowPins[zoneId]?.[phrase] || null;
+}
+
 export function matchZone(text) {
   const raw = String(text || "").toLowerCase();
   if (!raw.trim()) return null;
@@ -217,12 +236,17 @@ export function matchZone(text) {
   for (const zone of [...current.blocks, current.produce, current.dairy]) {
     for (const key of [zone.name, zone.title, ...(zone.keys || [])]) {
       const phrase = String(key || "").toLowerCase().trim();
-      if (phrase.length >= 4) keys.push({ phrase, zone });
+      if (phrase.length >= 4) keys.push({ phrase, zone, row: "" });
+    }
+    for (const row of zone.rows || []) {
+      const phrase = rowPhrase(row);
+      if (phrase.length >= 4) keys.push({ phrase, zone, row: String(row || "").trim() });
     }
   }
   keys.sort((a, b) => b.phrase.length - a.phrase.length);
   const hit = keys.find((row) => hasPhrase(raw, row.phrase));
-  return hit ? { id: hit.zone.id, name: hit.zone.name } : null;
+  if (!hit) return null;
+  return { id: hit.zone.id, name: hit.zone.name, row: hit.row || "" };
 }
 
 export function routeTo(item, from = null) {
