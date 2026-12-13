@@ -10,17 +10,13 @@ const SESSION_KEY = "voice-shopper-session";
 const LEARNED_KEY = "voice-shopper-learned";
 
 function loadSession() {
-  const session = createSession();
   try {
-    const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
-    if (!saved || typeof saved !== "object") return session;
-    if (saved.language) session.language = saved.language;
-    session.bill = Array.isArray(saved.bill) ? saved.bill : [];
-    session.guidedId = null;
+    sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(LEARNED_KEY);
   } catch {
-    /* a bad saved trip starts empty */
+    /* private mode has no saved trip to drop */
   }
-  return session;
+  return createSession();
 }
 
 function saveSession() {
@@ -42,6 +38,9 @@ function saveSession() {
 }
 
 const session = loadSession();
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});
 const heard = document.querySelector("#heard");
 const interim = document.querySelector("#interim");
 const reply = document.querySelector("#reply");
