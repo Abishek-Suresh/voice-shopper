@@ -2,7 +2,18 @@
 
 # YOUTUBE DEMO LINK: https://youtu.be/PniZYXiYhOE [Requesting judges to see this instead of the submitted one]
 
-## Overview
+# NOTE : Competition Update & Current Project Status
+
+The competition has officially concluded. Unfortunately, I didn't make it into the Top 15. During the actual judging window, my backend encountered issues due to network connectivity problems at the venue, which disrupted the live demonstration. I eventually managed to get everything working again after the judging session, but the technical difficulties affected my presentation.
+
+That said, this project is still a work in progress.
+
+The current prototype demonstrates an end-to-end voice-based shopping experience, allowing customers to interact with a virtual shopping assistant and navigate towards products within a supermarket. However, it still requires a Gemini API key, further backend development, and several bug fixes and optimizations to ensure consistent and reliable responses.
+
+There is still considerable work ahead before this can become a stable, production-ready solution. I'm continuing to explore its possibilities and improve the implementation.
+
+
+## Overview of the project
 
 Voice Shopper is a voice-first shopping assistant designed for large supermarkets and retail stores. It enables customers to interact with the application using natural speech to communicate their grocery shopping requirements.
 
